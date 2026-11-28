@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 /**
  * flag_ui_copy.mjs
- * AST-powered TSX/JSX scanner that flags over-explaining UI copy where layout,
- * shape, placement, or visual state already communicates intent.
+ * AST-powered TSX/JSX scanner that flags:
+ *   1. Over-explaining UI copy ([OE-1]..[OE-7]) where layout, shape, placement, or state communicates intent
+ *   2. Hardcoded hex color literals in TSX/JSX component files ([TOK-1])
+ *
+ * Exits with code 1 when any violation is detected so it can gate builds and CI.
  *
  * Usage:
  *   node .agents/skills/minimal-ui-discipline/scripts/flag_ui_copy.mjs [targetDirOrFile]
@@ -17,7 +20,7 @@ let ts = null;
 try {
   ts = require('typescript');
 } catch {
-  // Fallback if run outside a workspace with TypeScript installed
+  // Handled below
 }
 
 const target = process.argv[2] || 'src';
@@ -27,13 +30,13 @@ const EXPLAINER_PATTERNS = [
     code: 'OE-2',
     label: 'Manifesto / Pitch Copy',
     regex:
-      /\b(no swiping|no chaotic|high-trust|seamlessly|working seamlessly|designed for)\b/i,
+      /\b(no swiping|no chaotic|high-trust|seamlessly|working seamlessly|designed for|signal-to-noise|built for builders)\b/i,
   },
   {
     code: 'OE-3',
     label: 'Tutorial / Mechanical Narration',
     regex:
-      /\b(you cannot|once the|once a|automatically (unlocked|generates|generated|attached)|switch personas|use the .* to|paste verifiable|leads? up to|scales? \d+ .* proportionally|activate proportionally|if a member misses)\b/i,
+      /\b(you cannot|once the|once a|once all|automatically (unlocked|generates|generated|attached|locked)|switch personas|use the .* to|paste verifiable|click to confirm|if a member (misses|disappears))\b/i,
   },
   {
     code: 'OE-5',
@@ -45,11 +48,13 @@ const EXPLAINER_PATTERNS = [
     code: 'OE-7',
     label: 'Verbose Empty / Meta Narration',
     regex:
-      /\b(demonstrates|signed in as|demo data|test host|you are not hosting|you haven't locked|you haven&apos;t locked|no backup proof queued)\b/i,
+      /\b(demonstrates|signed in as|demo data|test host|you are not hosting|you haven't locked|you haven&apos;t locked|explore open slots to join)\b/i,
   },
 ];
 
 const LONG_PROSE_THRESHOLD = 60;
+const PLACEHOLDER_THRESHOLD = 45;
+const HEX_COLOR_REGEX = /#[0-9a-fA-F]{3,8}\b/;
 
 function walk(entryPath, files = []) {
   if (!fs.existsSync(entryPath)) return files;
@@ -126,7 +131,7 @@ function scanWithTypeScript(filePath) {
     const { line } = sf.getLineAndCharacterOfPosition(pos);
     const lineNum = line + 1;
     const normalized = text.toLowerCase().slice(0, 60);
-    const key = `${rules.join(',')}:${normalized}`;
+    const key = `${lineNum}:${rules.join(',')}:${normalized}`;
     if (seenKeys.has(key)) return;
     seenKeys.add(key);
     findings.push({
@@ -136,8 +141,18 @@ function scanWithTypeScript(filePath) {
     });
   }
 
+  function extractStaticString(node) {
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+      return node.text;
+    }
+    if (ts.isJsxExpression(node) && node.expression) {
+      return extractStaticString(node.expression);
+    }
+    return '';
+  }
+
   function visit(node) {
-    // 1. Inspect combined text inside leaf-like JSX elements (<p>, <span>, <div>, <label>, etc.)
+    // 1. Inspect combined text inside JSX elements
     if (ts.isJsxElement(node)) {
       const tag = getTagName(node);
 
@@ -154,7 +169,11 @@ function scanWithTypeScript(filePath) {
           getTagName(next) === 'h1' &&
           getClassName(curr).includes('rounded-full')
         ) {
-          const pillText = curr.getText(sf).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+          const pillText = curr
+            .getText(sf)
+            .replace(/<[^>]+>/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
           addFinding(
             curr.getStart(sf),
             ['[OE-1] Eyebrow Badge Bloat (pill directly above <h1>)'],
@@ -163,15 +182,18 @@ function scanWithTypeScript(filePath) {
         }
       }
 
-      // Evaluate direct JsxText inside this element (joining inline spans/strongs safely for <p> and <div>)
       const directTextParts = [];
       for (const child of node.children) {
         if (ts.isJsxText(child)) {
           const t = child.getText(sf).replace(/\s+/g, ' ').trim();
           if (t) directTextParts.push(t);
+        } else if (ts.isJsxExpression(child)) {
+          const exprText = extractStaticString(child).replace(/\s+/g, ' ').trim();
+          if (exprText) directTextParts.push(exprText);
         } else if (
           ts.isJsxElement(child) &&
-          ['strong', 'em', 'b', 'span'].includes(getTagName(child))
+          ['strong', 'em', 'b', 'span'].includes(getTagName(child)) &&
+          !getClassName(child).includes('visually-hidden')
         ) {
           const nested = child.children
             .filter((c) => ts.isJsxText(c))
@@ -182,8 +204,9 @@ function scanWithTypeScript(filePath) {
         }
       }
 
+      const isScreenReaderOnly = getClassName(node).includes('visually-hidden');
       const combined = directTextParts.join(' ').replace(/\s+/g, ' ').trim();
-      if (combined.length >= 14 && !['option'].includes(tag)) {
+      if (!isScreenReaderOnly && combined.length >= 14 && !['option', 'script', 'style'].includes(tag)) {
         const rules = evaluateText(combined, tag);
         if (rules.length > 0) {
           addFinding(node.getStart(sf), rules, combined);
@@ -191,19 +214,35 @@ function scanWithTypeScript(filePath) {
       }
     }
 
-    // 2. Check verbose placeholders (> 65 chars)
+    // 2. Check verbose placeholders (>= 45 chars per SKILL.md Copy Budget)
     if (
       ts.isJsxAttribute(node) &&
       node.name.getText(sf) === 'placeholder' &&
-      node.initializer &&
-      ts.isStringLiteral(node.initializer)
+      node.initializer
     ) {
-      const val = node.initializer.text.trim();
-      if (val.length >= 65) {
+      const val = extractStaticString(node.initializer).trim();
+      if (val.length >= PLACEHOLDER_THRESHOLD) {
         addFinding(
           node.getStart(sf),
-          ['[OE-6] Verbose Placeholder (keep placeholders short & concrete)'],
+          [`[OE-6] Verbose Placeholder (${val.length} chars >= ${PLACEHOLDER_THRESHOLD}; keep placeholders concise)`],
           val
+        );
+      }
+    }
+
+    // 3. Check hardcoded hex colors in string literals / JSX attributes (excluding href="#anchor")
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+      const parent = node.parent;
+      const isHrefAnchor =
+        parent &&
+        ts.isJsxAttribute(parent) &&
+        parent.name.getText(sf) === 'href' &&
+        node.text.startsWith('#');
+      if (!isHrefAnchor && HEX_COLOR_REGEX.test(node.text)) {
+        addFinding(
+          node.getStart(sf),
+          ['[TOK-1] Hardcoded Hex Color (use CSS custom properties var(--*) instead)'],
+          node.text
         );
       }
     }
@@ -240,5 +279,9 @@ for (const file of files) {
 }
 
 console.log(
-  `\nAudit complete: ${totalFlags} over-explaining UI copy flag(s) across ${files.length} TSX/JSX file(s).`
+  `\nAudit complete: ${totalFlags} UI discipline flag(s) across ${files.length} TSX/JSX file(s).`
 );
+
+if (totalFlags > 0) {
+  process.exitCode = 1;
+}

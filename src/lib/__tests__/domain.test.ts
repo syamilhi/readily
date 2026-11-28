@@ -1,0 +1,426 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { createSeedState } from '../../data/seed.ts';
+import {
+  canViewGatedChannel,
+  canViewMemberContact,
+  computeReliabilityScore,
+  confirmCompletion,
+  confirmLaunchReady,
+  createPod,
+  isCampusEmail,
+  isValidHttpsUrl,
+  reconcileExpirations,
+  releaseSlot,
+  reviewApplication,
+  submitProofApplication,
+  updateUserProfile,
+  withdrawApplication,
+} from '../domain.ts';
+
+const FIXED_NOW = new Date('2026-11-28T12:00:00.000Z');
+const FIXED_ISO = FIXED_NOW.toISOString();
+
+describe('Readily Domain Engine', () => {
+  it('validates https URLs and campus emails accurately', () => {
+    assert.equal(isValidHttpsUrl('https://github.com/user/repo'), true);
+    assert.equal(isValidHttpsUrl('https://figma.com/file/123'), true);
+    assert.equal(isValidHttpsUrl('http://github.com/user/repo'), false);
+    assert.equal(isValidHttpsUrl('javascript:alert(1)'), false);
+    assert.equal(isValidHttpsUrl('https://localhost'), false);
+
+    assert.equal(isCampusEmail('nadia@std.stei.itb.ac.id'), true);
+    assert.equal(isCampusEmail('dion@stanford.edu'), true);
+    assert.equal(isCampusEmail('alicia@u.nus.edu.sg'), true);
+    assert.equal(isCampusEmail('builder@ox.ac.uk'), true);
+    assert.equal(isCampusEmail('random@gmail.com'), false);
+  });
+
+  it('computes reliability scores without penalizing new or in-flight builders', () => {
+    assert.equal(computeReliabilityScore(0, 0), 100);
+    assert.equal(computeReliabilityScore(4, 0), 100);
+    assert.equal(computeReliabilityScore(3, 1), 70);
+    assert.equal(computeReliabilityScore(0, 2), 0);
+  });
+
+  it('creates a Role-Locked Pod with Slot 1 locked to Host and enforces <=28d window', () => {
+    const seed = createSeedState(FIXED_NOW);
+
+    const invalidWindow = createPod(
+      seed,
+      {
+        hostId: 'u-nadia',
+        hostRoleTitle: 'Backend Lead',
+        hostProofLabel: 'GitHub Repo',
+        title: 'Autonomous Drone Mapping Sprint',
+        goalSummary: 'Building real-time SLAM telemetry dashboard for finals.',
+        goalCategory: 'Hackathon',
+        eventTag: 'AeroHack 2026',
+        mode: 'Hybrid',
+        commitment: '12 hrs/wk',
+        recruitWindowDays: 35,
+        deadlineISO: '2026-12-20T00:00:00.000Z',
+        handoffLink: 'https://discord.gg/aerohack',
+        openSlots: [
+          { roleTitle: 'UI/UX Designer', requiredProofLabel: 'Figma URL' },
+        ],
+      },
+      FIXED_ISO
+    );
+    assert.equal(invalidWindow.ok, false);
+
+    const created = createPod(
+      seed,
+      {
+        hostId: 'u-nadia',
+        hostRoleTitle: 'Backend Lead',
+        hostProofLabel: 'GitHub Repo',
+        title: 'Autonomous Drone Mapping Sprint',
+        goalSummary: 'Building real-time SLAM telemetry dashboard for finals.',
+        goalCategory: 'Hackathon',
+        eventTag: 'AeroHack 2026',
+        mode: 'Hybrid',
+        commitment: '12 hrs/wk',
+        recruitWindowDays: 14,
+        deadlineISO: '2026-12-20T00:00:00.000Z',
+        handoffLink: 'https://discord.gg/aerohack',
+        openSlots: [
+          { roleTitle: 'UI/UX Designer', requiredProofLabel: 'Figma URL' },
+          { roleTitle: 'Pitch Lead', requiredProofLabel: 'Deck URL' },
+        ],
+      },
+      FIXED_ISO
+    );
+    assert.equal(created.ok, true);
+    if (!created.ok) return;
+
+    const newPod = created.state.pods.find((p) => p.id === created.data.podId);
+    assert.ok(newPod);
+    assert.equal(newPod.status, 'RECRUITING');
+
+    const podSlots = created.state.slots.filter((s) => s.podId === newPod.id);
+    assert.equal(podSlots.length, 3);
+    assert.equal(podSlots[0].isHostSlot, true);
+    assert.equal(podSlots[0].status, 'LOCKED');
+    assert.equal(podSlots[0].lockedUserId, 'u-nadia');
+    assert.equal(podSlots[1].status, 'OPEN');
+    assert.equal(podSlots[2].status, 'OPEN');
+  });
+
+  it('enforces Proof-of-Readiness Gate constraints and prevents duplicate Pod applications', () => {
+    const seed = createSeedState(FIXED_NOW);
+
+    // Host cannot apply to own pod
+    const hostSelfApply = submitProofApplication(
+      seed,
+      {
+        podId: 'pod-gdg',
+        slotId: 'pod-gdg-slot-2',
+        applicantId: 'u-nadia',
+        proofUrl: 'https://github.com/nadiakusuma/repo',
+        pitch: 'Trying to apply to my own hosted pod slot.',
+      },
+      FIXED_ISO
+    );
+    assert.equal(hostSelfApply.ok, false);
+
+    // Rejects non-https URL
+    const httpUrl = submitProofApplication(
+      seed,
+      {
+        podId: 'pod-fintech',
+        slotId: 'pod-fintech-slot-3',
+        applicantId: 'u-nadia',
+        proofUrl: 'http://github.com/nadiakusuma/settlement',
+        pitch: 'Built ISO-20022 settlement sandbox in Go with sub-50ms p99.',
+      },
+      FIXED_ISO
+    );
+    assert.equal(httpUrl.ok, false);
+
+    // Rejects too-short role note
+    const shortNote = submitProofApplication(
+      seed,
+      {
+        podId: 'pod-fintech',
+        slotId: 'pod-fintech-slot-3',
+        applicantId: 'u-nadia',
+        proofUrl: 'https://github.com/nadiakusuma/settlement',
+        pitch: 'Too short',
+      },
+      FIXED_ISO
+    );
+    assert.equal(shortNote.ok, false);
+
+    // Valid proof submission succeeds
+    const valid = submitProofApplication(
+      seed,
+      {
+        podId: 'pod-fintech',
+        slotId: 'pod-fintech-slot-3',
+        applicantId: 'u-nadia',
+        proofUrl: 'https://github.com/nadiakusuma/settlement',
+        pitch: 'Built ISO-20022 settlement sandbox in Go with sub-50ms p99.',
+      },
+      FIXED_ISO
+    );
+    assert.equal(valid.ok, true);
+    if (!valid.ok) return;
+
+    // Duplicate submission in same Pod rejected
+    const duplicate = submitProofApplication(
+      valid.state,
+      {
+        podId: 'pod-fintech',
+        slotId: 'pod-fintech-slot-3',
+        applicantId: 'u-nadia',
+        proofUrl: 'https://github.com/nadiakusuma/other',
+        pitch: 'Submitting a second active application in the same pod.',
+      },
+      FIXED_ISO
+    );
+    assert.equal(duplicate.ok, false);
+
+    // Applicant can withdraw pending submission
+    const withdrawn = withdrawApplication(
+      valid.state,
+      valid.data.applicationId,
+      'u-nadia'
+    );
+    assert.equal(withdrawn.ok, true);
+  });
+
+  it('transitions RECRUITING -> VERIFYING -> LAUNCHED -> COMPLETED and gates channel/contact until LAUNCHED', () => {
+    let state = createSeedState(FIXED_NOW);
+
+    // Lock Slot 2 on pod-gdg (Alicia accepted, Maya auto-queued as BACKUP)
+    const lockSlot2 = reviewApplication(
+      state,
+      {
+        applicationId: 'app-gdg-alicia',
+        decision: 'ACCEPTED',
+        actorUserId: 'u-nadia',
+      },
+      FIXED_ISO
+    );
+    assert.equal(lockSlot2.ok, true);
+    if (!lockSlot2.ok) return;
+    state = lockSlot2.state;
+
+    const mayaApp = state.applications.find((a) => a.id === 'app-gdg-maya');
+    assert.equal(mayaApp?.status, 'BACKUP');
+    assert.equal(
+      state.pods.find((p) => p.id === 'pod-gdg')?.status,
+      'RECRUITING'
+    );
+
+    // Lock Slot 3 on pod-gdg -> all 3 slots locked -> transitions to VERIFYING
+    const lockSlot3 = reviewApplication(
+      state,
+      {
+        applicationId: 'app-gdg-rafa',
+        decision: 'ACCEPTED',
+        actorUserId: 'u-nadia',
+      },
+      FIXED_ISO
+    );
+    assert.equal(lockSlot3.ok, true);
+    if (!lockSlot3.ok) return;
+    state = lockSlot3.state;
+
+    const verifyingPod = state.pods.find((p) => p.id === 'pod-gdg')!;
+    const verifyingSlots = state.slots.filter((s) => s.podId === 'pod-gdg');
+    assert.equal(verifyingPod.status, 'VERIFYING');
+    assert.ok(verifyingPod.verifyingExpiresISO);
+
+    // Gated channel remains hidden during VERIFYING even for Host/members
+    assert.equal(
+      canViewGatedChannel(verifyingPod, verifyingSlots, 'u-nadia'),
+      false
+    );
+
+    // Mutual readiness confirmation across all 3 locked members
+    const r1 = confirmLaunchReady(state, 'pod-gdg', 'u-nadia');
+    assert.equal(r1.ok && r1.data.launchedNow, false);
+    if (!r1.ok) return;
+
+    const r2 = confirmLaunchReady(r1.state, 'pod-gdg', 'u-alicia');
+    assert.equal(r2.ok && r2.data.launchedNow, false);
+    if (!r2.ok) return;
+
+    const r3 = confirmLaunchReady(r2.state, 'pod-gdg', 'u-rafa');
+    assert.equal(r3.ok && r3.data.launchedNow, true);
+    if (!r3.ok) return;
+    state = r3.state;
+
+    const launchedPod = state.pods.find((p) => p.id === 'pod-gdg')!;
+    const launchedSlots = state.slots.filter((s) => s.podId === 'pod-gdg');
+    assert.equal(launchedPod.status, 'LAUNCHED');
+
+    // Channel unlocked for locked members, still gated for outsiders (u-dion)
+    assert.equal(
+      canViewGatedChannel(launchedPod, launchedSlots, 'u-nadia'),
+      true
+    );
+    assert.equal(
+      canViewGatedChannel(launchedPod, launchedSlots, 'u-alicia'),
+      true
+    );
+    assert.equal(
+      canViewGatedChannel(launchedPod, launchedSlots, 'u-dion'),
+      false
+    );
+    assert.equal(canViewMemberContact(state, 'u-alicia', 'u-dion'), false);
+    assert.equal(canViewMemberContact(state, 'u-alicia', 'u-nadia'), true);
+
+    // 1-Click Wrap-Up across all 3 members -> COMPLETED + Reliability Ledger +1
+    const beforeCompleted = state.users.find((u) => u.id === 'u-nadia')!
+      .reliability.podsCompleted;
+
+    const c1 = confirmCompletion(state, 'pod-gdg', 'u-nadia');
+    assert.equal(c1.ok && c1.data.completedNow, false);
+    if (!c1.ok) return;
+
+    const c2 = confirmCompletion(c1.state, 'pod-gdg', 'u-alicia');
+    assert.equal(c2.ok && c2.data.completedNow, false);
+    if (!c2.ok) return;
+
+    const c3 = confirmCompletion(c2.state, 'pod-gdg', 'u-rafa');
+    assert.equal(c3.ok && c3.data.completedNow, true);
+    if (!c3.ok) return;
+
+    const completedPod = c3.state.pods.find((p) => p.id === 'pod-gdg')!;
+    assert.equal(completedPod.status, 'COMPLETED');
+    assert.equal(
+      c3.state.users.find((u) => u.id === 'u-nadia')!.reliability.podsCompleted,
+      beforeCompleted + 1
+    );
+  });
+
+  it('handles Ghost Recovery (audit log + ghost flag vs mutual withdrawal + backup promotion)', () => {
+    const seed = createSeedState(FIXED_NOW);
+
+    // Host releases Slot 2 (Maya) on launched pod-transit due to Unresponsive and promotes backup Alicia
+    const mayaBefore = seed.users.find((u) => u.id === 'u-maya')!.reliability;
+    const nadiaBefore = seed.users.find((u) => u.id === 'u-nadia')!.reliability;
+    const aliciaBefore = seed.users.find((u) => u.id === 'u-alicia')!.reliability;
+
+    const released = releaseSlot(
+      seed,
+      {
+        podId: 'pod-transit',
+        slotId: 'pod-transit-slot-2',
+        reason: 'Unresponsive',
+        promoteApplicationId: 'app-transit-alicia-backup',
+        actorUserId: 'u-nadia',
+      },
+      FIXED_ISO
+    );
+    assert.equal(released.ok, true);
+    if (!released.ok) return;
+
+    // Audit recorded
+    assert.equal(released.state.releaseAudits.length, 1);
+    assert.equal(released.state.releaseAudits[0].releasedUserId, 'u-maya');
+    assert.equal(released.state.releaseAudits[0].promotedUserId, 'u-alicia');
+
+    // Maya received +1 ghost flag; Pod moved to VERIFYING for Alicia's readiness check
+    const mayaAfter = released.state.users.find((u) => u.id === 'u-maya')!
+      .reliability;
+    assert.equal(mayaAfter.ghostFlags, mayaBefore.ghostFlags + 1);
+    assert.ok(mayaAfter.score < mayaBefore.score);
+
+    const transitPod = released.state.pods.find((p) => p.id === 'pod-transit')!;
+    assert.equal(transitPod.status, 'VERIFYING');
+
+    // Promoted backup Alicia confirms readiness -> Pod returns to LAUNCHED without double-counting Nadia's podsLaunched
+    const relaunched = confirmLaunchReady(
+      released.state,
+      'pod-transit',
+      'u-alicia'
+    );
+    assert.equal(relaunched.ok && relaunched.data.launchedNow, true);
+    if (!relaunched.ok) return;
+
+    assert.equal(
+      relaunched.state.pods.find((p) => p.id === 'pod-transit')?.status,
+      'LAUNCHED'
+    );
+    assert.equal(
+      relaunched.state.users.find((u) => u.id === 'u-nadia')!.reliability
+        .podsLaunched,
+      nadiaBefore.podsLaunched
+    );
+    assert.equal(
+      relaunched.state.users.find((u) => u.id === 'u-alicia')!.reliability
+        .podsLaunched,
+      aliciaBefore.podsLaunched + 1
+    );
+
+    // Mutual withdrawal imposes zero ghostFlags penalty and reopens slot when no backup selected
+    const mutualRelease = releaseSlot(
+      relaunched.state,
+      {
+        podId: 'pod-transit',
+        slotId: 'pod-transit-slot-3',
+        reason: 'Mutual withdrawal',
+        promoteApplicationId: null,
+        actorUserId: 'u-nadia',
+      },
+      FIXED_ISO
+    );
+    assert.equal(mutualRelease.ok, true);
+    if (!mutualRelease.ok) return;
+
+    assert.equal(
+      mutualRelease.state.users.find((u) => u.id === 'u-dion')!.reliability
+        .ghostFlags,
+      0
+    );
+    assert.equal(
+      mutualRelease.state.pods.find((p) => p.id === 'pod-transit')?.status,
+      'RECRUITING'
+    );
+  });
+
+  it('auto-expires stale RECRUITING pods and validates profile updates', () => {
+    const seed = createSeedState(FIXED_NOW);
+    // Advance clock 20 days past recruitment windows
+    const futureISO = new Date(
+      FIXED_NOW.getTime() + 20 * 24 * 60 * 60 * 1000
+    ).toISOString();
+
+    const reconciled = reconcileExpirations(seed, futureISO);
+    assert.equal(
+      reconciled.pods.find((p) => p.id === 'pod-gdg')?.status,
+      'EXPIRED'
+    );
+    // Launched and Verifying pods do not expire via recruitExpiresISO
+    assert.equal(
+      reconciled.pods.find((p) => p.id === 'pod-transit')?.status,
+      'LAUNCHED'
+    );
+
+    const updatedProfile = updateUserProfile(seed, {
+      userId: 'u-dion',
+      name: 'Dion Mahendra',
+      campusEmail: 'dion@gmail.com',
+      university: 'Stanford University',
+      major: 'Symbolic Systems',
+      semester: 5,
+      primaryRole: 'Frontend Engineer',
+      skills: ['Next.js', 'TypeScript'],
+      weeklyHours: '12 hrs/wk',
+      links: { github: 'https://github.com/dionmahendra' },
+      contactHandle: 'Discord @dionm',
+    });
+    assert.equal(updatedProfile.ok, true);
+    if (updatedProfile.ok) {
+      assert.equal(
+        updatedProfile.state.users.find((u) => u.id === 'u-dion')
+          ?.isCampusVerified,
+        false
+      );
+    }
+  });
+});

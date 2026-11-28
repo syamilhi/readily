@@ -1,201 +1,254 @@
 'use client';
 
-import React, { useState } from 'react';
-import { useReadily } from '@/context/ReadilyContext';
-import { Pod, RoleSlot } from '@/types/readily';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { RELEASE_REASONS } from '@/lib/domain';
+import type {
+  ReleaseReason,
+  RoleSlot,
+  SlotApplication,
+  UserProfile,
+} from '@/types/readily';
 import { MaterialIcon } from './MaterialIcon';
+import { StatusChip } from './StatusChip';
 
-const RELEASE_REASONS = [
-  'Missed Milestone 1 deadline',
-  'Unresponsive >48h',
-  'Mutual withdrawal',
-];
+interface ReleaseSlotModalProps {
+  slot: RoleSlot | null;
+  lockedMember: UserProfile | undefined;
+  backupCandidates: { application: SlotApplication; user: UserProfile }[];
+  onClose: () => void;
+  onConfirm: (payload: {
+    slotId: string;
+    reason: ReleaseReason;
+    promoteApplicationId: string | null;
+  }) => boolean;
+}
 
 export function ReleaseSlotModal({
-  pod,
   slot,
+  lockedMember,
+  backupCandidates,
   onClose,
-}: {
-  pod: Pod;
-  slot: RoleSlot;
-  onClose: () => void;
-}) {
-  const { state, getUserById, releaseSlotAndPromote } = useReadily();
-  const currentMember = slot.lockedUserId
-    ? getUserById(slot.lockedUserId)
-    : undefined;
+  onConfirm,
+}: ReleaseSlotModalProps) {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const titleId = useId();
+  const [reason, setReason] = useState<ReleaseReason>('Unresponsive');
+  const [promoteApplicationId, setPromoteApplicationId] = useState<string>('');
 
-  const backupCandidates = state.applications.filter(
-    (a) =>
-      a.slotId === slot.id &&
-      (a.status === 'BACKUP' || a.status === 'PENDING') &&
-      a.applicantId !== slot.lockedUserId
-  );
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
 
-  const [reason, setReason] = useState(RELEASE_REASONS[0]);
-  const [selectedBackupAppId, setSelectedBackupAppId] = useState<string>(
-    backupCandidates[0]?.id ?? ''
-  );
+    if (slot) {
+      setReason('Unresponsive');
+      setPromoteApplicationId(backupCandidates[0]?.application.id ?? '');
+      if (!dialog.open) {
+        dialog.showModal();
+      }
+    } else if (dialog.open) {
+      dialog.close();
+    }
+  }, [slot, backupCandidates]);
 
-  const handleConfirm = (e: React.FormEvent) => {
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    const handleClose = () => {
+      dialog.returnValue = '';
+      onClose();
+    };
+
+    let removeFallback: (() => void) | undefined;
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      let pressedOutside = false;
+      const isOutside = (e: PointerEvent) => {
+        const rect = dialog.getBoundingClientRect();
+        return (
+          e.clientX < rect.left ||
+          e.clientX > rect.right ||
+          e.clientY < rect.top ||
+          e.clientY > rect.bottom
+        );
+      };
+      const onPointerDown = (e: PointerEvent) => {
+        pressedOutside = e.target === dialog && isOutside(e);
+      };
+      const onPointerUp = (e: PointerEvent) => {
+        if (pressedOutside && e.target === dialog && isOutside(e)) {
+          dialog.close();
+        }
+        pressedOutside = false;
+      };
+      dialog.addEventListener('pointerdown', onPointerDown);
+      dialog.addEventListener('pointerup', onPointerUp);
+      removeFallback = () => {
+        dialog.removeEventListener('pointerdown', onPointerDown);
+        dialog.removeEventListener('pointerup', onPointerUp);
+      };
+    }
+
+    dialog.addEventListener('close', handleClose);
+    return () => {
+      dialog.removeEventListener('close', handleClose);
+      removeFallback?.();
+    };
+  }, [onClose]);
+
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    releaseSlotAndPromote({
-      podId: pod.id,
+    if (!slot) return;
+    const ok = onConfirm({
       slotId: slot.id,
       reason,
-      promoteApplicationId: selectedBackupAppId || undefined,
+      promoteApplicationId: promoteApplicationId || null,
     });
-    onClose();
+    if (ok) {
+      dialogRef.current?.close();
+    }
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="release-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4"
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      {...({ closedby: 'any' } as Record<string, string>)}
     >
-      <div className="g-card w-full max-w-lg">
-        <div className="flex items-start justify-between border-b border-[var(--border-subtle)] px-6 py-4">
-          <div>
-            <h2
-              id="release-modal-title"
-              className="text-base font-medium text-[var(--text)]"
-            >
-              Release {slot.roleTitle}
-            </h2>
-            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-              {currentMember?.name ?? 'Member'}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="rounded-full p-1.5 text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--surface-subtle)]"
-          >
-            <MaterialIcon name="close" size={18} />
-          </button>
-        </div>
-
-        <form onSubmit={handleConfirm} className="space-y-4 px-6 py-5">
-          <div>
-            <div className="flex items-center justify-between">
-              <label
-                htmlFor="release-reason-select"
-                className="text-xs font-medium text-[var(--text)]"
+      {slot ? (
+        <form onSubmit={handleSubmit} className="p-6">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h1
+                id={titleId}
+                className="text-lg font-medium tracking-tight text-[var(--text)]"
               >
+                Release slot
+              </h1>
+              <div className="mt-1 text-xs text-[var(--text-secondary)]">
+                {slot.roleTitle} · {lockedMember?.name ?? 'Member'}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => dialogRef.current?.close()}
+              aria-label="Close"
+              className="g-btn-secondary h-8 w-8 p-0"
+            >
+              <MaterialIcon name="close" size={16} />
+            </button>
+          </div>
+
+          <fieldset className="mt-4">
+            <div className="flex items-center justify-between gap-2">
+              <legend className="text-xs font-medium text-[var(--text)]">
                 Reason *
-              </label>
+              </legend>
               <span className="text-[11px] text-[var(--text-secondary)]">
                 Recorded on timeline
               </span>
             </div>
-            <select
-              id="release-reason-select"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              className="g-input mt-1.5 px-3 py-2 text-sm"
-            >
-              {RELEASE_REASONS.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
-          </div>
 
-          <div className="g-card-subtle p-4">
-            <div className="flex items-center justify-between text-xs font-medium text-[var(--text)]">
-              <span>Backup queue</span>
-              <span className="font-mono-tabular text-[var(--text-secondary)]">
-                {backupCandidates.length}
-              </span>
-            </div>
-
-            {backupCandidates.length === 0 ? (
-              <p className="mt-2 text-xs text-[var(--text-secondary)]">
-                None queued · slot reopens
-              </p>
-            ) : (
-              <div className="mt-2.5 space-y-2">
-                <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--text-secondary)]">
-                  <input
-                    type="radio"
-                    name="backupCandidate"
-                    value=""
-                    checked={selectedBackupAppId === ''}
-                    onChange={() => setSelectedBackupAppId('')}
-                  />
-                  <span>Reopen slot</span>
-                </label>
-                {backupCandidates.map((app) => {
-                  const candidate = getUserById(app.applicantId);
-                  if (!candidate) return null;
-                  return (
-                    <label
-                      key={app.id}
-                      className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-xs transition-colors duration-150 ${
-                        selectedBackupAppId === app.id
-                          ? 'border-[var(--accent)] bg-[var(--accent-tint)]/50'
-                          : 'border-[var(--border)] bg-[var(--surface)]'
-                      }`}
-                    >
+            <div className="mt-2 space-y-1.5">
+              {RELEASE_REASONS.map((item) => {
+                const isMutual = item === 'Mutual withdrawal';
+                return (
+                  <label
+                    key={item}
+                    className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs has-[:checked]:border-[var(--accent)] has-[:checked]:bg-[var(--accent-tint)]"
+                  >
+                    <span className="flex items-center gap-2 font-medium text-[var(--text)]">
                       <input
                         type="radio"
-                        name="backupCandidate"
-                        value={app.id}
-                        checked={selectedBackupAppId === app.id}
-                        onChange={() => setSelectedBackupAppId(app.id)}
-                        className="mt-0.5"
+                        name="releaseReason"
+                        value={item}
+                        checked={reason === item}
+                        onChange={() => setReason(item)}
                       />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-medium text-[var(--text)]">
-                            {candidate.name}
-                          </span>
-                          <span className="font-mono-tabular font-medium text-[var(--ok-text)]">
-                            {candidate.reliability.score}%
-                          </span>
-                        </div>
-                        <p className="mt-0.5 text-[var(--text-secondary)]">
-                          {candidate.university} · Sem {candidate.semester}
-                        </p>
-                        <p className="mt-1 text-[var(--text)]">{app.pitch}</p>
-                        <a
-                          href={app.proofUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="mt-1 inline-flex items-center gap-1 font-medium text-[var(--accent)] hover:underline"
-                        >
-                          <span>Proof</span>
-                          <MaterialIcon name="open_in_new" size={12} />
-                        </a>
-                      </div>
-                    </label>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+                      <span>{item}</span>
+                    </span>
+                    <StatusChip
+                      label={isMutual ? 'No penalty' : '+1 ghost flag'}
+                      tone={isMutual ? 'neutral' : 'danger'}
+                      mono={!isMutual}
+                    />
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
 
-          <div className="flex items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-4">
+          <fieldset className="mt-4">
+            <legend className="text-xs font-medium text-[var(--text)]">
+              Replacement
+            </legend>
+
+            <div className="mt-2 space-y-1.5">
+              <label className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs has-[:checked]:border-[var(--accent)] has-[:checked]:bg-[var(--accent-tint)]">
+                <span className="flex items-center gap-2 font-medium text-[var(--text)]">
+                  <input
+                    type="radio"
+                    name="promoteBackup"
+                    value=""
+                    checked={promoteApplicationId === ''}
+                    onChange={() => setPromoteApplicationId('')}
+                  />
+                  <span>Reopen slot</span>
+                </span>
+                <StatusChip label="Open" tone="accent" />
+              </label>
+
+              {backupCandidates.map(({ application, user }) => (
+                <label
+                  key={application.id}
+                  className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs has-[:checked]:border-[var(--accent)] has-[:checked]:bg-[var(--accent-tint)]"
+                >
+                  <span className="flex min-w-0 items-center gap-2 font-medium text-[var(--text)]">
+                    <input
+                      type="radio"
+                      name="promoteBackup"
+                      value={application.id}
+                      checked={promoteApplicationId === application.id}
+                      onChange={() => setPromoteApplicationId(application.id)}
+                    />
+                    <span className="truncate">
+                      Promote · {user.name} ({user.university})
+                    </span>
+                  </span>
+                  <StatusChip
+                    label={
+                      user.reliability.podsLaunched === 0
+                        ? 'New'
+                        : `${user.reliability.score}%`
+                    }
+                    tone="ok"
+                    mono={user.reliability.podsLaunched > 0}
+                  />
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <div className="mt-6 flex items-center justify-end gap-2">
             <button
               type="button"
-              onClick={onClose}
-              className="g-btn-secondary px-4 py-2 text-sm"
+              autoFocus
+              onClick={() => dialogRef.current?.close()}
+              className="g-btn-secondary px-4 py-1.5 text-sm"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="g-btn-danger-solid px-4 py-2 text-sm"
+              className="g-btn-danger-solid px-4 py-1.5 text-sm"
             >
-              {selectedBackupAppId ? 'Release & promote' : 'Release slot'}
+              <span>
+                {promoteApplicationId ? 'Release & promote' : 'Release slot'}
+              </span>
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      ) : null}
+    </dialog>
   );
 }

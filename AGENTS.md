@@ -39,10 +39,10 @@ This workspace builds **Readily**: a minimal, professional lobbying and team-up 
   - Page title: `1–4 words`, no subtitle sentence.
   - Section header: `1–3 words` + optional inline tabular count.
   - Button: `1–3 words` (verb + noun).
-  - Form helper text: `0 words` by default; use inline counters or concrete placeholders instead.
+  - Form helper text: `0 words` by default; use inline counters or concrete placeholders (`< 45 chars`) instead.
 
 ---
 
 ## 4. Mandatory Skill Trigger
 
-Whenever creating, editing, or reviewing UI components or pages in `src/`, load and follow `.agents/skills/minimal-ui-discipline/SKILL.md` and run its AST copy-bloat audit script (`node .agents/skills/minimal-ui-discipline/scripts/flag_ui_copy.mjs src`) before finalizing.
+Whenever creating, editing, or reviewing UI components or pages in `src/`, load and follow `.agents/skills/minimal-ui-discipline/SKILL.md` and run its AST copy-bloat audit script (`npm run audit:ui`) before finalizing.

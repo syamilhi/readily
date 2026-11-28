@@ -32,11 +32,11 @@ All components **must** reference CSS custom properties. Hardcoded hex colors in
 
 ### Semantic Status Tokens
 
-| State | Light (Text / Bg / Border) | Dark (Text / Bg / Border) |
-| :--- | :--- | :--- |
-| **Locked / Verified / Launched** | `#137333` / `#e6f4ea` / `#ceead6` | `#81c995` / `#162b1e` / `#244630` |
-| **Pending / Verifying** | `#b06000` / `#fef7e0` / `#feefc3` | `#fdd663` / `#2e2513` / `#4d3d1d` |
-| **Risk / Overdue / Release** | `#c5221f` / `#fce8e6` / `#fad2cf` | `#f28b82` / `#351b1a` / `#5a2b29` |
+| State | Tokens (`text` / `bg` / `border`) | Light Mode | Dark Mode |
+| :--- | :--- | :--- | :--- |
+| **Locked / Verified / Launched** | `--ok-text` / `--ok-bg` / `--ok-border` | `#137333` / `#e6f4ea` / `#ceead6` | `#81c995` / `#162b1e` / `#244630` |
+| **Pending / Verifying / Backup** | `--warn-text` / `--warn-bg` / `--warn-border` | `#b06000` / `#fef7e0` / `#feefc3` | `#fdd663` / `#2e2513` / `#4d3d1d` |
+| **Risk / Overdue / Release** | `--danger-text` / `--danger-bg` / `--danger-border` | `#c5221f` / `#fce8e6` / `#fad2cf` | `#f28b82` / `#351b1a` / `#5a2b29` |
 
 ### Radius, Spacing & Motion Tokens
 
@@ -71,7 +71,7 @@ All components **must** reference CSS custom properties. Hardcoded hex colors in
 - **Icons**: **Material Symbols Outlined** (`opsz=20, wght=400, FILL=0`). Render via a single `<MaterialIcon name="..." size={18} />` wrapper with `aria-hidden="true"`.
 - **Icon Restraint**: Reserve icons for navigation, input prefixes, status signifiers (`lock`, `lock_open`, `verified`), and icon-only buttons. Never attach decorative icons to every section heading.
 - **Focus States**: Global `focus-visible` ring (`2px solid var(--accent)`, `2px` offset) on every interactive element.
-- **Theming**: Respect `prefers-color-scheme` on first load, allow manual toggle persisted in `localStorage` (`data-theme="light" | "dark"`), initialized via inline `<head>` script to prevent flash.
+- **Theming**: Respect `prefers-color-scheme` on first load via `<meta name="color-scheme" content="light dark">`, allow manual override persisted in `localStorage` (`color-scheme`), and initialize via inline `<head>` script to prevent flash.
 
 ---
 

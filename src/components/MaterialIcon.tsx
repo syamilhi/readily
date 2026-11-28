@@ -1,22 +1,23 @@
 import React from 'react';
 
+interface MaterialIconProps {
+  name: string;
+  size?: number;
+  className?: string;
+}
+
 export function MaterialIcon({
   name,
   size = 18,
   className = '',
-}: {
-  name: string;
-  size?: number;
-  className?: string;
-}) {
+}: MaterialIconProps) {
   return (
     <span
       aria-hidden="true"
-      className={`material-symbols-outlined shrink-0 ${className}`}
-      style={{ fontSize: `${size}px`, width: `${size}px`, height: `${size}px` }}
+      className={`material-symbols-outlined ${className}`.trim()}
+      style={{ fontSize: `${size}px` }}
     >
       {name}
     </span>
   );
 }
-

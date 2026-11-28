@@ -1,384 +1,600 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { MaterialIcon } from '@/components/MaterialIcon';
 import { useReadily } from '@/context/ReadilyContext';
+import { SSR_ANCHOR_DATE } from '@/data/seed';
 import {
-  formatShortDate,
-  generateProportionalMilestones,
-} from '@/lib/milestones';
-import { CollaborationMode, GoalCategory } from '@/types/readily';
+  COLLABORATION_MODES,
+  GOAL_CATEGORIES,
+  isValidHttpsUrl,
+  MAX_RECRUIT_WINDOW_DAYS,
+  MAX_SLOTS,
+  MIN_SLOTS,
+} from '@/lib/domain';
+import type {
+  CollaborationMode,
+  GoalCategory,
+  OpenSlotDraft,
+} from '@/types/readily';
+import { MaterialIcon } from '@/components/MaterialIcon';
+import { StatusChip } from '@/components/StatusChip';
+import { ReliabilityBadge } from '@/components/StudentCredibilityCard';
 
-const CATEGORIES: GoalCategory[] = [
-  'Hackathon',
-  'Case Competition',
-  'Research',
-  'Quick Build',
-];
-
-const MODES: CollaborationMode[] = ['Remote', 'Hybrid', 'On-Campus'];
+function defaultFutureDateInput(baseMs: number, daysAhead: number): string {
+  const d = new Date(baseMs + daysAhead * 24 * 60 * 60 * 1000);
+  return d.toISOString().slice(0, 10);
+}
 
 export default function CreatePodPage() {
   const router = useRouter();
-  const { currentUser, createPod } = useReadily();
-
-  const defaultDeadline = useMemo(() => {
-    const d = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
-    return d.toISOString().slice(0, 16);
-  }, []);
+  const { currentUser, handleCreatePod } = useReadily();
+  const baseId = useId();
 
   const [title, setTitle] = useState('');
-  const [eventTag, setEventTag] = useState('');
   const [goalCategory, setGoalCategory] = useState<GoalCategory>('Hackathon');
+  const [eventTag, setEventTag] = useState('');
   const [goalSummary, setGoalSummary] = useState('');
-  const [mode, setMode] = useState<CollaborationMode>('Remote');
-  const [commitment, setCommitment] = useState('10–12 hrs/wk');
-  const [deadlineLocal, setDeadlineLocal] = useState(defaultDeadline);
-  const [handoffLink, setHandoffLink] = useState('https://discord.gg/');
+  const [mode, setMode] = useState<CollaborationMode>('Hybrid');
+  const [commitment, setCommitment] = useState('12 hrs/wk');
+  const [recruitWindowDays, setRecruitWindowDays] = useState(14);
+  const [deadlineDate, setDeadlineDate] = useState(() =>
+    defaultFutureDateInput(SSR_ANCHOR_DATE.getTime(), 21)
+  );
+  const [deadlineEdited, setDeadlineEdited] = useState(false);
+
+  useEffect(() => {
+    if (!deadlineEdited) {
+      setDeadlineDate(defaultFutureDateInput(Date.now(), 21));
+    }
+  }, [deadlineEdited]);
+  const [handoffLink, setHandoffLink] = useState('');
+
   const [hostRoleTitle, setHostRoleTitle] = useState(currentUser.primaryRole);
-  const [openSlots, setOpenSlots] = useState([
-    {
-      roleTitle: 'UI/UX Designer',
-      requiredProofLabel: 'Figma Prototype or Behance Portfolio',
-      preferredDomains: ['figma.com', 'behance.net'],
-    },
-    {
-      roleTitle: 'Business / Pitch Lead',
-      requiredProofLabel: 'Pitch Deck PDF or Case Portfolio',
-      preferredDomains: ['drive.google.com', 'linkedin.com'],
-    },
+  const [hostProofLabel, setHostProofLabel] = useState('Verified Profile');
+  const [openSlots, setOpenSlots] = useState<OpenSlotDraft[]>([
+    { roleTitle: 'UI/UX Designer', requiredProofLabel: 'Figma Prototype' },
+    { roleTitle: 'Business & Pitch Lead', requiredProofLabel: 'Case Deck URL' },
   ]);
 
-  const [error, setError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  const previewMilestones = useMemo(() => {
-    const deadlineISO = deadlineLocal
-      ? new Date(deadlineLocal).toISOString()
-      : new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
-    return generateProportionalMilestones(
-      'preview',
-      new Date().toISOString(),
-      deadlineISO
-    );
-  }, [deadlineLocal]);
+  const totalSlots = 1 + openSlots.length;
 
-  const addSlot = () => {
-    if (openSlots.length >= 5) return;
+  const addOpenSlot = () => {
+    if (totalSlots >= MAX_SLOTS) return;
     setOpenSlots((prev) => [
       ...prev,
-      {
-        roleTitle: '',
-        requiredProofLabel: 'GitHub Repo or Portfolio',
-        preferredDomains: [],
-      },
+      { roleTitle: '', requiredProofLabel: '' },
     ]);
   };
 
-  const removeSlot = (index: number) => {
-    if (openSlots.length <= 1) return;
-    setOpenSlots((prev) => prev.filter((_, i) => i !== index));
+  const removeOpenSlot = (idx: number) => {
+    if (totalSlots <= MIN_SLOTS) return;
+    setOpenSlots((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const updateOpenSlot = (
+    idx: number,
+    field: keyof OpenSlotDraft,
+    value: string
+  ) => {
+    setOpenSlots((prev) =>
+      prev.map((slot, i) => (i === idx ? { ...slot, [field]: value } : slot))
+    );
+  };
+
+  const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (title.trim().length < 5) {
-      setError('Title must be at least 5 characters.');
-      return;
-    }
-    if (goalSummary.trim().length < 15) {
-      setError('Scope must be at least 15 characters.');
-      return;
-    }
-    if (
-      openSlots.some((s) => !s.roleTitle.trim() || !s.requiredProofLabel.trim())
-    ) {
-      setError('Each slot requires a role and proof type.');
+    setFormError(null);
+
+    if (title.trim().length < 4) {
+      setFormError('Title requires 4–90 characters.');
+      document.getElementById(`${baseId}-title`)?.focus();
       return;
     }
 
-    const podId = createPod({
+    if (goalSummary.trim().length < 12) {
+      setFormError('Scope requires 12–260 characters.');
+      document.getElementById(`${baseId}-summary`)?.focus();
+      return;
+    }
+
+    if (!isValidHttpsUrl(handoffLink)) {
+      setFormError('Enter an https:// channel URL.');
+      document.getElementById(`${baseId}-channel`)?.focus();
+      return;
+    }
+
+    const deadlineISO = deadlineDate
+      ? new Date(`${deadlineDate}T23:59:59`).toISOString()
+      : '';
+
+    setSubmitting(true);
+    const res = handleCreatePod({
+      hostRoleTitle,
+      hostProofLabel,
       title,
       goalSummary,
       goalCategory,
-      eventTag: eventTag || 'Custom Pod',
+      eventTag,
       mode,
       commitment,
-      deadlineISO: new Date(deadlineLocal).toISOString(),
+      recruitWindowDays,
+      deadlineISO,
       handoffLink,
-      hostRoleTitle,
-      hostProofLabel: 'Host',
       openSlots,
     });
 
-    router.push(`/pods/${podId}`);
+    if (!res.ok) {
+      setSubmitting(false);
+      setFormError(res.error);
+      return;
+    }
+
+    router.push(`/pods/${res.data.podId}`);
   };
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-medium tracking-tight text-[var(--text)]">
-        Create Pod
-      </h1>
+    <div className="mx-auto max-w-3xl space-y-6">
+      <div className="flex items-baseline justify-between gap-2">
+        <h1
+          id="main-title"
+          tabIndex={-1}
+          className="text-2xl font-medium tracking-tight text-[var(--text)]"
+        >
+          New pod
+        </h1>
+        <span className="font-mono-tabular text-xs text-[var(--text-secondary)]">
+          {totalSlots}/{MAX_SLOTS} slots
+        </span>
+      </div>
 
-      <form onSubmit={handleSubmit} className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-5 lg:col-span-2">
-          <div className="g-card space-y-4 p-6">
-            <h2 className="text-sm font-medium text-[var(--text)]">Details</h2>
+      <form onSubmit={onSubmit} className="space-y-5" noValidate>
+        {/* Trajectory */}
+        <section className="g-card space-y-4 p-5">
+          <h2 className="text-base font-medium tracking-tight text-[var(--text)]">
+            Trajectory
+          </h2>
+
+          <div>
+            <label
+              htmlFor={`${baseId}-title`}
+              className="block text-xs font-medium text-[var(--text)]"
+            >
+              Pod title *
+            </label>
+            <input
+              id={`${baseId}-title`}
+              name="title"
+              type="text"
+              required
+              minLength={4}
+              maxLength={90}
+              placeholder="Offline-First Triage Assistant"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              data-error={`${baseId}-title-err`}
+              className="g-input mt-1.5 px-3 py-2 text-sm"
+            />
+            <div id={`${baseId}-title-err`} className="field-error-msg">
+              <MaterialIcon name="error" size={14} />
+              <span>Enter 4–90 characters.</span>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <fieldset>
+              <legend className="text-xs font-medium text-[var(--text)]">
+                Category *
+              </legend>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {GOAL_CATEGORIES.map((cat) => (
+                  <label
+                    key={cat}
+                    className="cursor-pointer rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)] has-[:checked]:border-[var(--accent-border)] has-[:checked]:bg-[var(--accent-tint)] has-[:checked]:text-[var(--accent-tint-text)]"
+                  >
+                    <input
+                      type="radio"
+                      name="goalCategory"
+                      value={cat}
+                      checked={goalCategory === cat}
+                      onChange={() => setGoalCategory(cat)}
+                      className="visually-hidden"
+                    />
+                    <span>{cat}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
 
             <div>
-              <label className="block text-xs font-medium text-[var(--text)]">
-                Title *
+              <label
+                htmlFor={`${baseId}-event`}
+                className="block text-xs font-medium text-[var(--text)]"
+              >
+                Event tag
               </label>
               <input
+                id={`${baseId}-event`}
+                name="eventTag"
                 type="text"
-                value={title}
-                onChange={(e) => {
-                  setTitle(e.target.value);
-                  setError(null);
-                }}
-                placeholder="Campus Transit AI Planner"
+                maxLength={50}
+                placeholder="GDG Hackfest 2026"
+                value={eventTag}
+                onChange={(e) => setEventTag(e.target.value)}
                 className="g-input mt-1.5 px-3 py-2 text-sm"
               />
+            </div>
+          </div>
+
+          <div>
+            <div className="flex items-baseline justify-between gap-2">
+              <label
+                htmlFor={`${baseId}-summary`}
+                className="text-xs font-medium text-[var(--text)]"
+              >
+                Scope *
+              </label>
+              <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
+                {goalSummary.trim().length}/260
+              </span>
+            </div>
+            <textarea
+              id={`${baseId}-summary`}
+              name="goalSummary"
+              rows={3}
+              required
+              minLength={12}
+              maxLength={260}
+              placeholder="Target build & competition deliverable..."
+              value={goalSummary}
+              onChange={(e) => setGoalSummary(e.target.value)}
+              data-error={`${baseId}-summary-err`}
+              className="g-input mt-1.5 px-3 py-2 text-sm"
+            />
+            <div id={`${baseId}-summary-err`} className="field-error-msg">
+              <MaterialIcon name="error" size={14} />
+              <span>Enter 12–260 characters.</span>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <fieldset>
+              <legend className="text-xs font-medium text-[var(--text)]">
+                Mode *
+              </legend>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {COLLABORATION_MODES.map((m) => (
+                  <label
+                    key={m}
+                    className="cursor-pointer rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)] has-[:checked]:border-[var(--accent-border)] has-[:checked]:bg-[var(--accent-tint)] has-[:checked]:text-[var(--accent-tint-text)]"
+                  >
+                    <input
+                      type="radio"
+                      name="mode"
+                      value={m}
+                      checked={mode === m}
+                      onChange={() => setMode(m)}
+                      className="visually-hidden"
+                    />
+                    <span>{m}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <div>
+              <label
+                htmlFor={`${baseId}-commitment`}
+                className="block text-xs font-medium text-[var(--text)]"
+              >
+                Commitment *
+              </label>
+              <input
+                id={`${baseId}-commitment`}
+                name="commitment"
+                type="text"
+                required
+                maxLength={32}
+                placeholder="12 hrs/wk"
+                value={commitment}
+                onChange={(e) => setCommitment(e.target.value)}
+                className="g-input mt-1.5 px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Window & External Channel */}
+        <section className="g-card space-y-4 p-5">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="text-base font-medium tracking-tight text-[var(--text)]">
+              Window & channel
+            </h2>
+            <span className="font-mono-tabular text-xs text-[var(--text-secondary)]">
+              Max {MAX_RECRUIT_WINDOW_DAYS}d
+            </span>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor={`${baseId}-window`}
+                className="block text-xs font-medium text-[var(--text)]"
+              >
+                Recruit window (days) *
+              </label>
+              <input
+                id={`${baseId}-window`}
+                name="recruitWindowDays"
+                type="number"
+                required
+                min={1}
+                max={MAX_RECRUIT_WINDOW_DAYS}
+                value={recruitWindowDays}
+                onChange={(e) =>
+                  setRecruitWindowDays(
+                    Math.max(
+                      1,
+                      Math.min(
+                        MAX_RECRUIT_WINDOW_DAYS,
+                        Number(e.target.value) || 1
+                      )
+                    )
+                  )
+                }
+                className="g-input font-mono-tabular mt-1.5 px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor={`${baseId}-deadline`}
+                className="block text-xs font-medium text-[var(--text)]"
+              >
+                Target deadline *
+              </label>
+              <input
+                id={`${baseId}-deadline`}
+                name="deadlineDate"
+                type="date"
+                required
+                value={deadlineDate}
+                onChange={(e) => {
+                  setDeadlineEdited(true);
+                  setDeadlineDate(e.target.value);
+                }}
+                className="g-input font-mono-tabular mt-1.5 px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor={`${baseId}-channel`}
+                className="text-xs font-medium text-[var(--text)]"
+              >
+                Team channel URL *
+              </label>
+              <span className="inline-flex items-center gap-1 text-xs text-[var(--text-secondary)]">
+                <MaterialIcon name="lock" size={14} />
+                <span>Unlocks at launch</span>
+              </span>
+            </div>
+            <div className="relative mt-1.5">
+              <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-[var(--text-muted)]">
+                <MaterialIcon name="link" size={16} />
+              </span>
+              <input
+                id={`${baseId}-channel`}
+                name="handoffLink"
+                type="url"
+                required
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="https://discord.gg/..."
+                value={handoffLink}
+                onChange={(e) => setHandoffLink(e.target.value)}
+                data-error={`${baseId}-channel-err`}
+                className="g-input py-2 pl-9 pr-3 text-sm"
+              />
+              <div id={`${baseId}-channel-err`} className="field-error-msg">
+                <MaterialIcon name="error" size={14} />
+                <span>Enter an https:// invite URL.</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Role-Locked Slots */}
+        <section className="g-card space-y-4 p-5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-medium tracking-tight text-[var(--text)]">
+              Slots
+            </h2>
+            <button
+              type="button"
+              onClick={addOpenSlot}
+              disabled={totalSlots >= MAX_SLOTS}
+              className="g-btn-secondary px-3 py-1 text-xs"
+            >
+              <MaterialIcon name="add" size={15} />
+              <span>Add slot</span>
+            </button>
+          </div>
+
+          {/* Slot 1: Locked Host */}
+          <div className="g-card-subtle space-y-3 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="font-mono-tabular font-medium text-[var(--text-secondary)]">
+                  Slot 1
+                </span>
+                <StatusChip label="Locked · Host" tone="ok" icon="lock" />
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="font-medium text-[var(--text)]">
+                  {currentUser.name}
+                </span>
+                <span className="text-[var(--text-secondary)]">
+                  · {currentUser.university}
+                </span>
+                <ReliabilityBadge user={currentUser} />
+              </div>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="block text-xs font-medium text-[var(--text)]">
-                  Category
-                </label>
-                <select
-                  value={goalCategory}
-                  onChange={(e) =>
-                    setGoalCategory(e.target.value as GoalCategory)
-                  }
-                  className="g-input mt-1.5 px-3 py-2 text-sm"
+                <label
+                  htmlFor={`${baseId}-host-role`}
+                  className="block text-xs font-medium text-[var(--text)]"
                 >
-                  {CATEGORIES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[var(--text)]">
-                  Event tag
+                  Your role *
                 </label>
                 <input
+                  id={`${baseId}-host-role`}
+                  name="hostRoleTitle"
                   type="text"
-                  value={eventTag}
-                  onChange={(e) => setEventTag(e.target.value)}
-                  placeholder="GDG Hackfest 2026"
-                  className="g-input mt-1.5 px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[var(--text)]">
-                Scope *
-              </label>
-              <textarea
-                rows={3}
-                value={goalSummary}
-                onChange={(e) => {
-                  setGoalSummary(e.target.value);
-                  setError(null);
-                }}
-                placeholder="Target problem and expected deliverable"
-                className="g-input mt-1.5 px-3 py-2 text-sm"
-              />
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div>
-                <label className="block text-xs font-medium text-[var(--text)]">
-                  Deadline *
-                </label>
-                <input
-                  type="datetime-local"
-                  value={deadlineLocal}
-                  onChange={(e) => setDeadlineLocal(e.target.value)}
-                  className="g-input mt-1.5 px-3 py-2 text-xs"
+                  required
+                  placeholder="Backend Lead"
+                  value={hostRoleTitle}
+                  onChange={(e) => setHostRoleTitle(e.target.value)}
+                  className="g-input mt-1 px-3 py-1.5 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[var(--text)]">
-                  Mode
-                </label>
-                <select
-                  value={mode}
-                  onChange={(e) => setMode(e.target.value as CollaborationMode)}
-                  className="g-input mt-1.5 px-3 py-2 text-sm"
+                <label
+                  htmlFor={`${baseId}-host-proof`}
+                  className="block text-xs font-medium text-[var(--text)]"
                 >
-                  {MODES.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[var(--text)]">
-                  Commitment
+                  Host proof label
                 </label>
                 <input
+                  id={`${baseId}-host-proof`}
+                  name="hostProofLabel"
                   type="text"
-                  value={commitment}
-                  onChange={(e) => setCommitment(e.target.value)}
-                  className="g-input mt-1.5 px-3 py-2 text-sm"
+                  placeholder="GitHub Repo"
+                  value={hostProofLabel}
+                  onChange={(e) => setHostProofLabel(e.target.value)}
+                  className="g-input mt-1 px-3 py-1.5 text-sm"
                 />
               </div>
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-medium text-[var(--text)]">
-                  Channel URL
-                </label>
-                <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)]">
-                  <MaterialIcon name="lock" size={12} />
-                  <span>Members only</span>
-                </span>
-              </div>
-              <input
-                type="text"
-                value={handoffLink}
-                onChange={(e) => setHandoffLink(e.target.value)}
-                placeholder="https://discord.gg/..."
-                className="g-input mt-1.5 px-3 py-2 text-sm"
-              />
             </div>
           </div>
 
-          <div className="g-card space-y-4 p-6">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-medium text-[var(--text)]">
-                Slots ({openSlots.length + 1})
-              </h2>
-              {openSlots.length < 5 && (
-                <button
-                  type="button"
-                  onClick={addSlot}
-                  className="g-btn-secondary px-3 py-1 text-xs"
+          {/* Open Slots 2..N */}
+          <ol role="list" className="space-y-3">
+            {openSlots.map((slot, idx) => {
+              const slotNum = idx + 2;
+              return (
+                <li
+                  key={slotNum}
+                  className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3"
                 >
-                  <MaterialIcon name="add" size={15} />
-                  <span>Add slot</span>
-                </button>
-              )}
-            </div>
-
-            <div className="rounded-xl border border-[var(--ok-border)] bg-[var(--ok-bg)] p-3.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-[var(--ok-text)]">
-                  Slot 1 · {currentUser.name}
-                </span>
-                <span className="font-mono-tabular text-[var(--ok-text)]">
-                  Host
-                </span>
-              </div>
-              <input
-                type="text"
-                value={hostRoleTitle}
-                onChange={(e) => setHostRoleTitle(e.target.value)}
-                className="g-input mt-2 px-3 py-1.5 text-sm"
-              />
-            </div>
-
-            <div className="space-y-3">
-              {openSlots.map((slot, idx) => (
-                <div key={idx} className="g-card-subtle p-3.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-[var(--accent-tint-text)]">
-                      Slot {idx + 2} · Open
-                    </span>
-                    {openSlots.length > 1 && (
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono-tabular font-medium text-[var(--text-secondary)]">
+                        Slot {slotNum}
+                      </span>
+                      <StatusChip
+                        label="Open"
+                        tone="accent"
+                        icon="lock_open"
+                      />
+                    </div>
+                    {totalSlots > MIN_SLOTS ? (
                       <button
                         type="button"
-                        onClick={() => removeSlot(idx)}
-                        className="inline-flex items-center gap-1 text-[var(--danger-text)] hover:underline"
+                        onClick={() => removeOpenSlot(idx)}
+                        aria-label={`Remove Slot ${slotNum}`}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--danger-text)]"
                       >
-                        <MaterialIcon name="delete" size={14} />
-                        <span>Remove</span>
+                        <MaterialIcon name="delete" size={16} />
                       </button>
-                    )}
+                    ) : null}
                   </div>
-                  <div className="mt-2 grid gap-2.5 sm:grid-cols-2">
-                    <input
-                      type="text"
-                      placeholder="Role title"
-                      value={slot.roleTitle}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setOpenSlots((prev) =>
-                          prev.map((s, i) =>
-                            i === idx ? { ...s, roleTitle: val } : s
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor={`${baseId}-slot-role-${slotNum}`}
+                        className="block text-xs font-medium text-[var(--text)]"
+                      >
+                        Role title *
+                      </label>
+                      <input
+                        id={`${baseId}-slot-role-${slotNum}`}
+                        name={`slotRole_${slotNum}`}
+                        type="text"
+                        required
+                        placeholder="UI/UX Designer"
+                        value={slot.roleTitle}
+                        onChange={(e) =>
+                          updateOpenSlot(idx, 'roleTitle', e.target.value)
+                        }
+                        className="g-input mt-1 px-3 py-1.5 text-sm"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor={`${baseId}-slot-proof-${slotNum}`}
+                        className="block text-xs font-medium text-[var(--text)]"
+                      >
+                        Required proof *
+                      </label>
+                      <input
+                        id={`${baseId}-slot-proof-${slotNum}`}
+                        name={`slotProof_${slotNum}`}
+                        type="text"
+                        required
+                        placeholder="Figma Prototype"
+                        value={slot.requiredProofLabel}
+                        onChange={(e) =>
+                          updateOpenSlot(
+                            idx,
+                            'requiredProofLabel',
+                            e.target.value
                           )
-                        );
-                      }}
-                      className="g-input px-3 py-1.5 text-sm"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Required proof"
-                      value={slot.requiredProofLabel}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setOpenSlots((prev) =>
-                          prev.map((s, i) =>
-                            i === idx ? { ...s, requiredProofLabel: val } : s
-                          )
-                        );
-                      }}
-                      className="g-input px-3 py-1.5 text-sm"
-                    />
+                        }
+                        className="g-input mt-1 px-3 py-1.5 text-sm"
+                      />
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          </div>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
 
-          {error && (
-            <div className="rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] px-4 py-2.5 text-xs font-medium text-[var(--danger-text)]">
-              {error}
-            </div>
-          )}
-
-          <div className="flex justify-end">
-            <button type="submit" className="g-btn-primary px-6 py-2.5 text-sm">
-              Publish pod
-            </button>
+        {formError ? (
+          <div
+            role="alert"
+            className="flex items-center gap-1.5 text-xs font-medium text-[var(--danger-text)]"
+          >
+            <MaterialIcon name="error" size={15} />
+            <span>{formError}</span>
           </div>
+        ) : null}
+
+        <div className="flex items-center justify-end gap-2">
+          <Link href="/" className="g-btn-secondary px-4 py-2 text-sm">
+            Cancel
+          </Link>
+          <button
+            type="submit"
+            disabled={submitting}
+            className="g-btn-primary px-5 py-2 text-sm"
+          >
+            <MaterialIcon name="rocket_launch" size={16} />
+            <span>Publish pod</span>
+          </button>
         </div>
-
-        <aside className="space-y-4">
-          <div className="g-card p-5">
-            <div className="flex items-center justify-between text-xs font-medium text-[var(--text)]">
-              <span>Milestones</span>
-              <span className="font-mono-tabular text-[var(--text-secondary)]">
-                Auto · 3 stages
-              </span>
-            </div>
-
-            <div className="mt-4 space-y-2.5">
-              {previewMilestones.map((m) => (
-                <div key={m.stage} className="g-card-subtle p-3">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono-tabular text-xs font-medium text-[var(--accent)]">
-                      M{m.stage}
-                    </span>
-                    <span className="font-mono-tabular text-[11px] text-[var(--text-secondary)]">
-                      {formatShortDate(m.dueDateISO)}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-xs font-medium text-[var(--text)]">
-                    {m.title}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </aside>
       </form>
     </div>
   );

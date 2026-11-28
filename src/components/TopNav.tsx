@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useReadily } from '@/context/ReadilyContext';
@@ -9,145 +9,151 @@ import { ThemeToggle } from './ThemeToggle';
 
 export function TopNav() {
   const pathname = usePathname();
-  const { state, currentUser, switchUser, resetDemo } = useReadily();
+  const { state, currentUser, setActiveUser, notice, dismissNotice } =
+    useReadily();
+
+  const actionBadgeCount = useMemo(() => {
+    const hostedPodIds = new Set(
+      state.pods
+        .filter((p) => p.hostId === currentUser.id && p.status === 'RECRUITING')
+        .map((p) => p.id)
+    );
+    const pendingReviews = state.applications.filter(
+      (a) => hostedPodIds.has(a.podId) && a.status === 'PENDING'
+    ).length;
+
+    const unconfirmedVerifying = state.slots.filter((s) => {
+      if (
+        s.status !== 'LOCKED' ||
+        s.lockedUserId !== currentUser.id ||
+        s.launchConfirmed
+      ) {
+        return false;
+      }
+      const pod = state.pods.find((p) => p.id === s.podId);
+      return pod?.status === 'VERIFYING';
+    }).length;
+
+    return pendingReviews + unconfirmedVerifying;
+  }, [state.pods, state.applications, state.slots, currentUser.id]);
 
   const navItems = [
-    { href: '/', label: 'Pods', icon: 'explore' },
-    { href: '/my-pods', label: 'My Pods', icon: 'view_agenda' },
-    { href: '/profile', label: 'Profile', icon: 'account_circle' },
+    { href: '/', label: 'Pods', active: pathname === '/' },
+    {
+      href: '/my-pods',
+      label: 'My pods',
+      active: pathname.startsWith('/my-pods'),
+      count: actionBadgeCount,
+    },
+    {
+      href: '/profile',
+      label: 'Profile',
+      active: pathname.startsWith('/profile'),
+    },
   ];
-
-  const pendingReviewsCount = state.applications.filter((app) => {
-    const pod = state.pods.find((p) => p.id === app.podId);
-    return pod?.hostId === currentUser.id && app.status === 'PENDING';
-  }).length;
 
   return (
     <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)]">
-      <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+      <a href="#main-title" className="skip-link visually-hidden">
+        Skip to content
+      </a>
+
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
         <div className="flex items-center gap-6">
           <Link
             href="/"
-            className="flex items-center gap-2 rounded-full py-1 pr-2 text-[var(--text)] transition-opacity duration-150 hover:opacity-85"
+            className="inline-flex items-center gap-2 text-base font-medium tracking-tight text-[var(--text)]"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)]">
-              <MaterialIcon name="verified_user" size={18} />
+            <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--accent-tint)] text-[var(--accent-tint-text)]">
+              <MaterialIcon name="hub" size={16} />
             </span>
-            <span className="text-[17px] font-medium tracking-tight">
-              Readily
-            </span>
+            <span>Readily</span>
           </Link>
 
-          <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
-            {navItems.map((item) => {
-              const isActive =
-                item.href === '/'
-                  ? pathname === '/'
-                  : pathname.startsWith(item.href);
-
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors duration-150 ${
-                    isActive
-                      ? 'bg-[var(--accent-tint)] text-[var(--accent-tint-text)]'
-                      : 'text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
-                  }`}
-                >
-                  <MaterialIcon name={item.icon} size={18} />
-                  <span>{item.label}</span>
-                  {item.href === '/my-pods' && pendingReviewsCount > 0 && (
-                    <span className="font-mono-tabular ml-0.5 rounded-full bg-[var(--accent)] px-1.5 py-0.5 text-[11px] font-semibold leading-none text-[var(--accent-ink)]">
-                      {pendingReviewsCount}
-                    </span>
-                  )}
-                </Link>
-              );
-            })}
+          <nav aria-label="Primary">
+            <ul className="flex items-center gap-1">
+              {navItems.map((item) => (
+                <li key={item.href}>
+                  <Link
+                    href={item.href}
+                    aria-current={item.active ? 'page' : undefined}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors ${
+                      item.active
+                        ? 'bg-[var(--accent-tint)] text-[var(--accent-tint-text)]'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
+                    }`}
+                  >
+                    <span>{item.label}</span>
+                    {item.count && item.count > 0 ? (
+                      <span className="font-mono-tabular inline-flex min-w-5 items-center justify-center rounded-full bg-[var(--accent)] px-1.5 py-0.5 text-[11px] leading-none text-[var(--accent-ink)]">
+                        {item.count}
+                      </span>
+                    ) : null}
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </nav>
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="hidden items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-1.5 sm:flex">
-            <MaterialIcon
-              name="person"
-              size={16}
-              className="text-[var(--text-secondary)]"
-            />
+          <div className="flex items-center">
+            <label htmlFor="active-persona-select" className="visually-hidden">
+              Active account
+            </label>
             <select
-              aria-label="Active user"
+              id="active-persona-select"
+              name="activePersona"
               value={currentUser.id}
-              onChange={(e) => switchUser(e.target.value)}
-              className="bg-transparent text-xs font-medium text-[var(--text)] focus:outline-none"
+              onChange={(e) => setActiveUser(e.target.value)}
+              className="g-input h-9 max-w-[11rem] truncate rounded-full px-3 text-xs font-medium text-[var(--text-secondary)] sm:max-w-[14rem]"
             >
               {state.users.map((u) => (
-                <option
-                  key={u.id}
-                  value={u.id}
-                  className="bg-[var(--surface)] text-[var(--text)]"
-                >
-                  {u.name}
+                <option key={u.id} value={u.id}>
+                  {u.name} · {u.university}
                 </option>
               ))}
             </select>
           </div>
 
-          <button
-            type="button"
-            onClick={resetDemo}
-            aria-label="Reset state"
-            title="Reset"
-            className="g-btn-secondary h-9 w-9 p-0 text-[var(--text-secondary)]"
-          >
-            <MaterialIcon name="restart_alt" size={18} />
-          </button>
-
           <ThemeToggle />
 
-          <Link href="/create" className="g-btn-primary h-9 px-4 text-sm">
+          <Link href="/create" className="g-btn-primary px-4 py-1.5 text-sm">
             <MaterialIcon name="add" size={18} />
-            <span>Create</span>
+            <span>New pod</span>
           </Link>
         </div>
       </div>
 
-      {/* Mobile Navigation Bar */}
-      <div className="flex items-center justify-between border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-2 md:hidden">
-        <div className="flex items-center gap-1">
-          {navItems.map((item) => {
-            const isActive =
-              item.href === '/'
-                ? pathname === '/'
-                : pathname.startsWith(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors duration-150 ${
-                  isActive
-                    ? 'bg-[var(--accent-tint)] text-[var(--accent-tint-text)]'
-                    : 'text-[var(--text-secondary)]'
-                }`}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </div>
-        <select
-          aria-label="Active user mobile"
-          value={currentUser.id}
-          onChange={(e) => switchUser(e.target.value)}
-          className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--text)]"
+      {notice ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`border-t px-4 py-2 text-xs font-medium ${
+            notice.tone === 'error'
+              ? 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)]'
+              : 'border-[var(--ok-border)] bg-[var(--ok-bg)] text-[var(--ok-text)]'
+          }`}
         >
-          {state.users.map((u) => (
-            <option key={u.id} value={u.id}>
-              {u.name}
-            </option>
-          ))}
-        </select>
-      </div>
+          <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 sm:px-2 lg:px-4">
+            <span className="inline-flex items-center gap-1.5">
+              <MaterialIcon
+                name={notice.tone === 'error' ? 'error' : 'check_circle'}
+                size={16}
+              />
+              <span>{notice.message}</span>
+            </span>
+            <button
+              type="button"
+              onClick={dismissNotice}
+              aria-label="Dismiss notification"
+              className="inline-flex h-6 w-6 items-center justify-center rounded-full hover:opacity-75"
+            >
+              <MaterialIcon name="close" size={14} />
+            </button>
+          </div>
+        </div>
+      ) : null}
     </header>
   );
 }

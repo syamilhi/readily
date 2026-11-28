@@ -1,35 +1,18 @@
 import type { Metadata } from 'next';
-import { Inter, Roboto_Mono } from 'next/font/google';
 import './globals.css';
 import { ReadilyProvider } from '@/context/ReadilyContext';
 import { TopNav } from '@/components/TopNav';
-
-const inter = Inter({
-  subsets: ['latin'],
-  variable: '--font-sans',
-  display: 'swap',
-});
-
-const robotoMono = Roboto_Mono({
-  subsets: ['latin'],
-  variable: '--font-mono',
-  display: 'swap',
-});
+import { FormValidationBridge } from '@/components/FormValidationBridge';
 
 export const metadata: Metadata = {
-  title: 'Readily',
-  description: 'Role-locked student pods with proof-gated slots and milestones.',
+  title: {
+    default: 'Pods | Readily',
+    template: '%s | Readily',
+  },
+  description: 'Role-locked pods with proof-gated slots and mutual launch.',
 };
 
-const themeInitScript = `
-(function() {
-  try {
-    var saved = localStorage.getItem('readily_theme');
-    var theme = saved || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-    document.documentElement.setAttribute('data-theme', theme);
-  } catch (e) {}
-})();
-`;
+const colorSchemeInitScript = `(function(){try{var s=localStorage.getItem("color-scheme");var m=document.querySelector('meta[name="color-scheme"]');if(s==="light"||s==="dark"){if(m)m.content=s;document.documentElement.setAttribute("data-theme",s);}else if(m){m.content="light dark";}}catch(e){}})();`;
 
 export default function RootLayout({
   children,
@@ -37,21 +20,25 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      suppressHydrationWarning
-      className={`${inter.variable} ${robotoMono.variable}`}
-    >
+    <html lang="en" suppressHydrationWarning>
       <head>
+        <meta name="color-scheme" content="light dark" />
+        <script dangerouslySetInnerHTML={{ __html: colorSchemeInitScript }} />
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link
+          rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossOrigin="anonymous"
+        />
         <link
           rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20,400,0,0"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20,400,0,0&family=Roboto+Mono:wght@400;500&display=swap"
         />
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body className="min-h-screen bg-[var(--bg-subtle)] text-[var(--text)]">
         <ReadilyProvider>
           <TopNav />
+          <FormValidationBridge />
           <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
             {children}
           </main>
