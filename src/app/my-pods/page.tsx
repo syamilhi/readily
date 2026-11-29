@@ -1,15 +1,17 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useReadily } from '@/context/ReadilyContext';
 import { formatShortDate } from '@/lib/domain';
 import { MaterialIcon } from '@/components/MaterialIcon';
 import { PodCard } from '@/components/PodCard';
+import { PodDetailModal } from '@/components/PodDetailModal';
 import { ApplicationStatusChip } from '@/components/StatusChip';
 
 export default function MyPodsPage() {
   const { state, currentUser, nowMs, handleWithdrawApplication } = useReadily();
+  const [selectedPodId, setSelectedPodId] = useState<string | null>(null);
 
   const hostedPods = useMemo(
     () => state.pods.filter((p) => p.hostId === currentUser.id),
@@ -31,8 +33,7 @@ export default function MyPodsPage() {
   }, [state.pods, state.slots, currentUser.id]);
 
   const mySubmissions = useMemo(
-    () =>
-      state.applications.filter((a) => a.applicantId === currentUser.id),
+    () => state.applications.filter((a) => a.applicantId === currentUser.id),
     [state.applications, currentUser.id]
   );
 
@@ -42,9 +43,9 @@ export default function MyPodsPage() {
         <h1
           id="main-title"
           tabIndex={-1}
-          className="text-2xl font-medium tracking-tight text-[var(--text)]"
+          className="text-2xl font-semibold tracking-tight text-[var(--text)]"
         >
-          My pods
+          My Pods
         </h1>
         <span className="font-mono-tabular text-xs text-[var(--text-secondary)]">
           {hostedPods.length} hosted · {joinedPods.length} joined ·{' '}
@@ -64,7 +65,7 @@ export default function MyPodsPage() {
         </div>
 
         {hostedPods.length > 0 ? (
-          <ul role="list" className="grid gap-4 md:grid-cols-2">
+          <ul role="list" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {hostedPods.map((pod) => (
               <li key={pod.id} className="flex">
                 <div className="flex w-full [&>article]:w-full">
@@ -75,6 +76,7 @@ export default function MyPodsPage() {
                     applications={state.applications}
                     currentUserId={currentUser.id}
                     nowMs={nowMs}
+                    onSelect={(id) => setSelectedPodId(id)}
                   />
                 </div>
               </li>
@@ -87,7 +89,7 @@ export default function MyPodsPage() {
               href="/create"
               className="font-medium text-[var(--accent)] hover:underline"
             >
-              New pod
+              New Pod
             </Link>
           </div>
         )}
@@ -105,7 +107,7 @@ export default function MyPodsPage() {
         </div>
 
         {joinedPods.length > 0 ? (
-          <ul role="list" className="grid gap-4 md:grid-cols-2">
+          <ul role="list" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {joinedPods.map((pod) => (
               <li key={pod.id} className="flex">
                 <div className="flex w-full [&>article]:w-full">
@@ -116,6 +118,7 @@ export default function MyPodsPage() {
                     applications={state.applications}
                     currentUserId={currentUser.id}
                     nowMs={nowMs}
+                    onSelect={(id) => setSelectedPodId(id)}
                   />
                 </div>
               </li>
@@ -160,12 +163,19 @@ export default function MyPodsPage() {
                 >
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Link
-                        href={pod ? `/pods/${pod.id}` : '/'}
-                        className="text-sm font-medium text-[var(--text)] hover:underline"
-                      >
-                        {pod?.title ?? 'Pod'}
-                      </Link>
+                      {pod ? (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPodId(pod.id)}
+                          className="text-left text-sm font-medium text-[var(--text)] hover:underline"
+                        >
+                          {pod.title}
+                        </button>
+                      ) : (
+                        <span className="text-sm font-medium text-[var(--text)]">
+                          Pod
+                        </span>
+                      )}
                       <span className="text-[var(--text-secondary)]">
                         · {slot?.roleTitle ?? 'Slot'}
                       </span>
@@ -214,6 +224,11 @@ export default function MyPodsPage() {
           </div>
         )}
       </section>
+
+      <PodDetailModal
+        podId={selectedPodId}
+        onClose={() => setSelectedPodId(null)}
+      />
     </div>
   );
 }

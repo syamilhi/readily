@@ -1,41 +1,47 @@
 @import "tailwindcss";
 
+@property --drawer-backdrop {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
 :root {
-  /* Light & Dark Palette Pairs — Google Minimalist Standard */
+  /* Light & Dark Palette Pairs — Clean Light Workspace + Dark Mode */
   --bg-light: #ffffff;
   --bg-dark: #131314;
 
-  --bg-subtle-light: #f8f9fa;
-  --bg-subtle-dark: #1b1c1e;
+  --bg-subtle-light: #f2f4f8;
+  --bg-subtle-dark: #16171a;
 
   --surface-light: #ffffff;
-  --surface-dark: #1e1f20;
+  --surface-dark: #1e1f22;
 
-  --surface-subtle-light: #f1f3f4;
-  --surface-subtle-dark: #282a2c;
+  --surface-subtle-light: #f4f6f9;
+  --surface-subtle-dark: #27292d;
 
-  --surface-hover-light: #f8f9fa;
-  --surface-hover-dark: #2d2f31;
+  --surface-hover-light: #eef2f7;
+  --surface-hover-dark: #2d3035;
 
-  --border-light: #dadce0;
-  --border-dark: #3c4043;
+  --border-light: #e1e5eb;
+  --border-dark: #36393f;
 
-  --border-subtle-light: #e8eaed;
-  --border-subtle-dark: #2d2f31;
+  --border-subtle-light: #ebeef3;
+  --border-subtle-dark: #2b2d31;
 
-  --border-strong-light: #bdc1c6;
-  --border-strong-dark: #5f6368;
+  --border-strong-light: #c3cad4;
+  --border-strong-dark: #5a5f68;
 
-  --text-light: #202124;
+  --text-light: #1b1f24;
   --text-dark: #e8eaed;
 
-  --text-secondary-light: #5f6368;
+  --text-secondary-light: #57606a;
   --text-secondary-dark: #9aa0a6;
 
-  --text-muted-light: #70757a;
+  --text-muted-light: #6e7781;
   --text-muted-dark: #80868b;
 
-  /* Single Google Blue Accent */
+  /* Single Blue Accent */
   --accent-light: #1a73e8;
   --accent-dark: #8ab4f8;
 
@@ -43,30 +49,30 @@
   --accent-hover-dark: #aecbfa;
 
   --accent-ink-light: #ffffff;
-  --accent-ink-dark: #202124;
+  --accent-ink-dark: #181c20;
 
-  --accent-tint-light: #e8f0fe;
-  --accent-tint-dark: #1d2b44;
+  --accent-tint-light: #e8f1fd;
+  --accent-tint-dark: #1d2c46;
 
-  --accent-tint-text-light: #1967d2;
-  --accent-tint-text-dark: #8ab4f8;
+  --accent-tint-text-light: #175cd3;
+  --accent-tint-text-dark: #9ec0fb;
 
-  --accent-border-light: #d2e3fc;
-  --accent-border-dark: #2c436b;
+  --accent-border-light: #c8defc;
+  --accent-border-dark: #2e4770;
 
   /* Semantic Status Tokens */
   --ok-text-light: #137333;
   --ok-text-dark: #81c995;
   --ok-bg-light: #e6f4ea;
   --ok-bg-dark: #162b1e;
-  --ok-border-light: #ceead6;
+  --ok-border-light: #c6e7cf;
   --ok-border-dark: #244630;
 
-  --warn-text-light: #b06000;
+  --warn-text-light: #a85900;
   --warn-text-dark: #fdd663;
-  --warn-bg-light: #fef7e0;
+  --warn-bg-light: #fef4dc;
   --warn-bg-dark: #2e2513;
-  --warn-border-light: #feefc3;
+  --warn-border-light: #fbe5b2;
   --warn-border-dark: #4d3d1d;
 
   --danger-text-light: #c5221f;
@@ -76,12 +82,30 @@
   --danger-border-light: #fad2cf;
   --danger-border-dark: #5a2b29;
   --danger-solid-light: #c5221f;
-  --danger-solid-dark: #f28b82;
   --danger-solid-hover-light: #a50e0e;
+  --danger-solid-dark: #f28b82;
   --danger-solid-hover-dark: #ee675c;
 
-  --overlay-light: rgba(32, 33, 36, 0.44);
-  --overlay-dark: rgba(0, 0, 0, 0.64);
+  --overlay-light: rgba(24, 30, 38, 0.45);
+  --overlay-dark: rgba(0, 0, 0, 0.66);
+
+  /* Tokenized Illustrated Avatar Palette */
+  --av-bg-1: light-dark(#dbeafe, #1e3a5f);
+  --av-bg-2: light-dark(#e0e7ff, #282c55);
+  --av-bg-3: light-dark(#dcfce7, #193c2a);
+  --av-bg-4: light-dark(#fef3c7, #423315);
+  --av-bg-5: light-dark(#fce7f3, #432037);
+  --av-bg-6: light-dark(#e2e8f0, #2d3748);
+
+  --av-skin-warm: #f1c29b;
+  --av-skin-light: #f6d5b8;
+  --av-skin-tan: #dfa67b;
+  --av-hair-dark: #22252a;
+  --av-hair-espresso: #3a2720;
+  --av-shirt-navy: #243b67;
+  --av-shirt-slate: #334155;
+  --av-shirt-teal: #1d5c63;
+  --av-shirt-blue: #1a73e8;
 
   /* Fallback defaults for browsers without light-dark() */
   --bg: var(--bg-light);
@@ -320,26 +344,154 @@ body {
   outline-offset: 2px;
 }
 
-/* Native Modal Dialog Scroll Containment & Backdrop */
-dialog {
+/* Native Modal Dialogs — Top-Layer Smooth Entry/Exit & Scroll Containment */
+dialog:not(.mobile-drawer) {
   margin: auto;
   padding: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
   background-color: var(--surface);
   color: var(--text);
-  max-inline-size: min(32rem, calc(100vw - 2rem));
+  max-inline-size: min(32rem, calc(100vw - 1.5rem));
+  max-block-size: calc(100svh - 2rem);
   inline-size: 100%;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 180ms;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: scale(0.96);
+  }
+}
+
+dialog.dialog-wide:not(.mobile-drawer) {
+  max-inline-size: min(48rem, calc(100vw - 1.5rem));
+}
+
+dialog:not(.mobile-drawer)::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: transparent;
+  transition-property: background-color, display, overlay;
+  transition-duration: 180ms;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+:is(dialog:not(.mobile-drawer)[open]):where(:not([data-closing])) {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: scale(1);
+
+    @starting-style {
+      transform: scale(0.96);
+    }
+  }
+
+  &::backdrop {
+    background-color: var(--overlay);
+
+    @starting-style {
+      background-color: transparent;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog:not(.mobile-drawer),
+  dialog:not(.mobile-drawer)::backdrop {
+    transition-duration: 80ms;
+  }
 }
 
 dialog:modal {
   overscroll-behavior: contain;
 }
 
-dialog::backdrop {
+/* Mobile Navigation Drawer (<dialog class="mobile-drawer">) */
+dialog.mobile-drawer {
+  --drawer-width: min(17.5rem, 82dvw, calc(100dvw - 24px));
+  --drawer-backdrop: 0;
+  inset: 0;
+  inline-size: auto;
+  block-size: auto;
+  max-inline-size: none;
+  max-block-size: none;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+
+dialog.mobile-drawer::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background-color: var(--overlay);
+  background: var(--overlay);
+  opacity: var(--drawer-backdrop, 1);
+}
+
+.mobile-drawer-scroller {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--drawer-width) 100%;
+  overflow-x: scroll;
+  overscroll-behavior: none;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mobile-drawer-scroller {
+    scroll-behavior: smooth;
+  }
+}
+
+.mobile-drawer-scroller::after {
+  content: '';
+  scroll-snap-align: end;
+  scroll-initial-target: nearest;
+}
+
+.mobile-drawer-sheet {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  block-size: 100svh;
+  background-color: var(--surface);
+  color: var(--text);
+  border-inline-end: 1px solid var(--border);
+  overflow-y: auto;
+  scroll-snap-align: start;
+}
+
+@supports (animation-timeline: scroll()) {
+  dialog.mobile-drawer {
+    timeline-scope: --drawer-fade;
+    animation: fade-drawer-backdrop linear both;
+    animation-timeline: --drawer-fade;
+  }
+
+  .mobile-drawer-scroller {
+    scroll-timeline: --drawer-fade x;
+  }
+
+  @keyframes fade-drawer-backdrop {
+    0% {
+      --drawer-backdrop: 1;
+    }
+    100% {
+      --drawer-backdrop: 0;
+    }
+  }
 }
 
 /* Visually Hidden Utility (keeps accessible name & live regions in AT tree) */
@@ -368,7 +520,7 @@ dialog::backdrop {
   font-weight: 500;
 }
 
-/* Reusable Google Minimalist Primitives */
+/* Reusable Minimalist Primitives */
 .g-card {
   background-color: var(--surface);
   border: 1px solid var(--border);
@@ -404,6 +556,25 @@ dialog::backdrop {
   cursor: not-allowed;
 }
 
+.g-btn-soft {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-block-size: 2.25rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent-tint);
+  border: 1px solid var(--accent-border);
+  color: var(--accent-tint-text);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+}
+
+.g-btn-soft:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
 .g-btn-secondary {
   display: inline-flex;
   align-items: center;
@@ -427,6 +598,25 @@ dialog::backdrop {
 .g-btn-secondary:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.g-btn-ok {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-block-size: 2.25rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--ok-bg);
+  border: 1px solid var(--ok-border);
+  color: var(--ok-text);
+  font-weight: 500;
+  cursor: pointer;
+  transition: opacity 150ms ease;
+}
+
+.g-btn-ok:hover:not(:disabled) {
+  opacity: 0.88;
 }
 
 .g-btn-danger {

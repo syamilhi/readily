@@ -2,6 +2,7 @@
 
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { RELEASE_REASONS } from '@/lib/domain';
+import { attachDialogDismissal, closeDialogSmoothly } from '@/lib/topLayer';
 import type {
   ReleaseReason,
   RoleSlot,
@@ -46,53 +47,14 @@ export function ReleaseSlotModal({
         dialog.showModal();
       }
     } else if (dialog.open) {
-      dialog.close();
+      void closeDialogSmoothly(dialog);
     }
   }, [slot, backupCandidates]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
-
-    const handleClose = () => {
-      dialog.returnValue = '';
-      onClose();
-    };
-
-    let removeFallback: (() => void) | undefined;
-    if (!('closedBy' in HTMLDialogElement.prototype)) {
-      let pressedOutside = false;
-      const isOutside = (e: PointerEvent) => {
-        const rect = dialog.getBoundingClientRect();
-        return (
-          e.clientX < rect.left ||
-          e.clientX > rect.right ||
-          e.clientY < rect.top ||
-          e.clientY > rect.bottom
-        );
-      };
-      const onPointerDown = (e: PointerEvent) => {
-        pressedOutside = e.target === dialog && isOutside(e);
-      };
-      const onPointerUp = (e: PointerEvent) => {
-        if (pressedOutside && e.target === dialog && isOutside(e)) {
-          dialog.close();
-        }
-        pressedOutside = false;
-      };
-      dialog.addEventListener('pointerdown', onPointerDown);
-      dialog.addEventListener('pointerup', onPointerUp);
-      removeFallback = () => {
-        dialog.removeEventListener('pointerdown', onPointerDown);
-        dialog.removeEventListener('pointerup', onPointerUp);
-      };
-    }
-
-    dialog.addEventListener('close', handleClose);
-    return () => {
-      dialog.removeEventListener('close', handleClose);
-      removeFallback?.();
-    };
+    return attachDialogDismissal(dialog, onClose);
   }, [onClose]);
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -104,7 +66,7 @@ export function ReleaseSlotModal({
       promoteApplicationId: promoteApplicationId || null,
     });
     if (ok) {
-      dialogRef.current?.close();
+      void closeDialogSmoothly(dialogRef.current);
     }
   };
 
@@ -131,7 +93,7 @@ export function ReleaseSlotModal({
 
             <button
               type="button"
-              onClick={() => dialogRef.current?.close()}
+              onClick={() => void closeDialogSmoothly(dialogRef.current)}
               aria-label="Close"
               className="g-btn-secondary h-8 w-8 p-0"
             >
@@ -233,7 +195,7 @@ export function ReleaseSlotModal({
             <button
               type="button"
               autoFocus
-              onClick={() => dialogRef.current?.close()}
+              onClick={() => void closeDialogSmoothly(dialogRef.current)}
               className="g-btn-secondary px-4 py-1.5 text-sm"
             >
               Cancel

@@ -10,6 +10,7 @@ import type {
 import { MaterialIcon } from './MaterialIcon';
 import { PodStatusChip, StatusChip } from './StatusChip';
 import { ReliabilityBadge } from './StudentCredibilityCard';
+import { UserAvatar } from './UserAvatar';
 
 interface PodCardProps {
   pod: Pod;
@@ -18,6 +19,24 @@ interface PodCardProps {
   applications: SlotApplication[];
   currentUserId: string;
   nowMs?: number;
+  onSelect?: (podId: string) => void;
+}
+
+function shortRoleCaption(roleTitle: string): string {
+  const lower = roleTitle.toLowerCase();
+  if (lower.includes('ui/ux')) return 'UI/UX';
+  if (lower.includes('designer') || lower.includes('design')) return 'Designer';
+  if (lower.includes('backend')) return 'Backend';
+  if (lower.includes('frontend')) return 'Frontend';
+  if (lower.includes('pitch') || lower.includes('ops')) return 'Pitch Lead';
+  if (lower.includes('strategy') || lower.includes('financial'))
+    return 'Strategy';
+  if (lower.includes('ml') || lower.includes('quant')) return 'ML Lead';
+  if (lower.includes('systems') || lower.includes('telemetry'))
+    return 'Systems';
+  if (lower.includes('api')) return 'API Dev';
+  const words = roleTitle.split(/\s+/);
+  return words.slice(0, 2).join(' ');
 }
 
 export function PodCard({
@@ -27,6 +46,7 @@ export function PodCard({
   applications,
   currentUserId,
   nowMs,
+  onSelect,
 }: PodCardProps) {
   const host = users.find((u) => u.id === pod.hostId);
   const lockedCount = slots.filter((s) => s.status === 'LOCKED').length;
@@ -55,28 +75,37 @@ export function PodCard({
 
   const countdown = formatCountdown(countdownTarget, nowMs);
 
+  const isPrimaryAction =
+    pod.status === 'RECRUITING' ||
+    needsReadyConfirm ||
+    pendingForHost > 0 ||
+    pod.status === 'VERIFYING';
+
   const ctaLabel = needsReadyConfirm
     ? 'Confirm ready'
     : pendingForHost > 0
       ? `Review (${pendingForHost})`
-      : 'Open pod';
+      : pod.status === 'LAUNCHED' || pod.status === 'COMPLETED'
+        ? 'Open pod'
+        : 'View details';
 
   return (
-    <article className="g-card flex flex-col justify-between p-5 transition-colors hover:border-[var(--border-strong)]">
+    <article className="g-card flex flex-col justify-between p-4 sm:p-5 transition-colors hover:border-[var(--border-strong)]">
       <div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
+        {/* Card Header: Status + Category + Countdown */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
             <PodStatusChip status={pod.status} />
             <StatusChip label={pod.goalCategory} tone="neutral" />
             {pod.eventTag && pod.eventTag !== pod.goalCategory ? (
-              <span className="truncate text-xs text-[var(--text-secondary)]">
+              <span className="hidden truncate text-xs text-[var(--text-muted)] sm:inline">
                 {pod.eventTag}
               </span>
             ) : null}
           </div>
 
           <span
-            className={`font-mono-tabular text-xs ${
+            className={`font-mono-tabular shrink-0 text-xs ${
               countdown.isUrgent &&
               (pod.status === 'RECRUITING' || pod.status === 'VERIFYING')
                 ? 'font-medium text-[var(--warn-text)]'
@@ -89,78 +118,113 @@ export function PodCard({
           </span>
         </div>
 
+        {/* Pod Title */}
         <h3 className="mt-3 text-base font-medium tracking-tight text-[var(--text)]">
-          <Link href={`/pods/${pod.id}`} className="hover:underline">
-            {pod.title}
-          </Link>
+          {onSelect ? (
+            <button
+              type="button"
+              onClick={() => onSelect(pod.id)}
+              className="text-left hover:underline"
+            >
+              {pod.title}
+            </button>
+          ) : (
+            <Link href={`/pods/${pod.id}`} className="hover:underline">
+              {pod.title}
+            </Link>
+          )}
         </h3>
 
-        <p className="mt-1 line-clamp-2 text-sm text-[var(--text-secondary)]">
+        {/* 2-Line Description */}
+        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[var(--text-secondary)]">
           {pod.goalSummary}
         </p>
 
+        {/* Single Compact Metadata Line */}
         {host ? (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
+          <div className="mt-3 flex items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
             <div className="flex min-w-0 items-center gap-1.5">
-              <MaterialIcon name="verified_user" size={15} />
+              <MaterialIcon
+                name="location_on"
+                size={14}
+                className="text-[var(--text-muted)]"
+              />
               <span className="truncate font-medium text-[var(--text)]">
                 {host.name}
               </span>
-              <span>· {host.university}</span>
+              <span className="truncate">· {host.university}</span>
               <ReliabilityBadge user={host} />
             </div>
 
-            <span className="font-mono-tabular text-[var(--text-muted)]">
-              {pod.mode} · {pod.commitment}
+            <span className="font-mono-tabular shrink-0 text-[11px] text-[var(--text-muted)]">
+              {pod.commitment}
             </span>
           </div>
         ) : null}
 
-        <ul role="list" className="mt-4 space-y-1.5">
-          {slots.map((slot, idx) => {
+        {/* Avatar-Based Horizontal Role Slots */}
+        <ul
+          role="list"
+          className="mt-4 flex items-end gap-3 overflow-x-auto pt-1 pb-1"
+        >
+          {slots.map((slot) => {
             const member = slot.lockedUserId
               ? users.find((u) => u.id === slot.lockedUserId)
               : undefined;
-            const isOpen = slot.status === 'OPEN';
+
+            if (slot.isHostSlot) {
+              return (
+                <li
+                  key={slot.id}
+                  className="flex w-16 shrink-0 flex-col items-center text-center"
+                >
+                  <UserAvatar user={member} size="lg" ring="host" />
+                  <span className="mt-1.5 w-full truncate text-[11px] font-medium text-[var(--text)]">
+                    Host
+                  </span>
+                </li>
+              );
+            }
+
+            if (slot.status === 'LOCKED' && member) {
+              return (
+                <li
+                  key={slot.id}
+                  className="flex w-14 shrink-0 flex-col items-center text-center"
+                >
+                  <UserAvatar user={member} size="md" />
+                  <span className="mt-1.5 w-full truncate text-[11px] text-[var(--text-secondary)]">
+                    {shortRoleCaption(slot.roleTitle)}
+                  </span>
+                </li>
+              );
+            }
+
             return (
               <li
                 key={slot.id}
-                className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
-                  isOpen
-                    ? 'border-[var(--accent-border)] bg-[var(--accent-tint)]'
-                    : 'border-[var(--border-subtle)] bg-[var(--surface-subtle)]'
-                }`}
+                className="flex w-14 shrink-0 flex-col items-center text-center"
               >
-                <div className="flex min-w-0 items-center gap-2">
-                  <MaterialIcon
-                    name={isOpen ? 'lock_open' : 'lock'}
-                    size={15}
-                    className={
-                      isOpen
-                        ? 'text-[var(--accent-tint-text)]'
-                        : 'text-[var(--ok-text)]'
-                    }
-                  />
-                  <span className="font-mono-tabular text-[var(--text-muted)]">
-                    {idx + 1}
-                  </span>
-                  <span className="truncate font-medium text-[var(--text)]">
-                    {slot.roleTitle}
-                  </span>
-                </div>
-
-                <span
-                  className={`shrink-0 truncate ${
-                    isOpen
-                      ? 'font-medium text-[var(--accent-tint-text)]'
-                      : 'text-[var(--text-secondary)]'
-                  }`}
-                >
-                  {isOpen
-                    ? slot.requiredProofLabel
-                    : slot.isHostSlot
-                      ? `${member?.name.split(' ')[0] ?? 'Host'} · Host`
-                      : member?.name.split(' ')[0] ?? 'Locked'}
+                {onSelect ? (
+                  <button
+                    type="button"
+                    onClick={() => onSelect(pod.id)}
+                    aria-label={`Open slot — ${slot.roleTitle} (${pod.title})`}
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-dashed border-[var(--border-strong)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-tint)] hover:text-[var(--accent-tint-text)]"
+                  >
+                    <MaterialIcon name="add" size={18} />
+                  </button>
+                ) : (
+                  <Link
+                    href={`/pods/${pod.id}`}
+                    aria-label={`Open slot — ${slot.roleTitle} (${pod.title})`}
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-dashed border-[var(--border-strong)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-tint)] hover:text-[var(--accent-tint-text)]"
+                  >
+                    <MaterialIcon name="add" size={18} />
+                  </Link>
+                )}
+                <span className="mt-1.5 w-full truncate text-[11px] text-[var(--text-muted)]">
+                  {shortRoleCaption(slot.roleTitle)}
                 </span>
               </li>
             );
@@ -168,26 +232,41 @@ export function PodCard({
         </ul>
       </div>
 
-      <div className="mt-4 flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-3">
-        <div className="font-mono-tabular flex items-center gap-3 text-xs text-[var(--text-secondary)]">
-          <span>
-            {lockedCount}/{slots.length} locked
-          </span>
-          <span>Due {formatShortDate(pod.deadlineISO)}</span>
-        </div>
+      {/* Card Footer */}
+      <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
+        <span className="font-mono-tabular truncate text-xs text-[var(--text-secondary)]">
+          {lockedCount}/{slots.length} Locked · Due{' '}
+          {formatShortDate(pod.deadlineISO)}
+        </span>
 
-        <Link
-          href={`/pods/${pod.id}`}
-          aria-label={`${ctaLabel} — ${pod.title}`}
-          className={
-            needsReadyConfirm || pendingForHost > 0
-              ? 'g-btn-primary px-3.5 py-1 text-xs'
-              : 'g-btn-secondary px-3.5 py-1 text-xs'
-          }
-        >
-          <span>{ctaLabel}</span>
-          <MaterialIcon name="arrow_forward" size={15} />
-        </Link>
+        {onSelect ? (
+          <button
+            type="button"
+            onClick={() => onSelect(pod.id)}
+            aria-label={`${ctaLabel} — ${pod.title}`}
+            className={
+              isPrimaryAction
+                ? 'g-btn-primary shrink-0 px-3.5 py-1 text-xs'
+                : 'g-btn-secondary shrink-0 px-3.5 py-1 text-xs'
+            }
+          >
+            <span>{ctaLabel}</span>
+            <MaterialIcon name="chevron_right" size={16} />
+          </button>
+        ) : (
+          <Link
+            href={`/pods/${pod.id}`}
+            aria-label={`${ctaLabel} — ${pod.title}`}
+            className={
+              isPrimaryAction
+                ? 'g-btn-primary shrink-0 px-3.5 py-1 text-xs'
+                : 'g-btn-secondary shrink-0 px-3.5 py-1 text-xs'
+            }
+          >
+            <span>{ctaLabel}</span>
+            <MaterialIcon name="chevron_right" size={16} />
+          </Link>
+        )}
       </div>
     </article>
   );

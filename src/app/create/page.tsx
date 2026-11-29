@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useEffect, useId, useState } from 'react';
+import React, { Suspense, useEffect, useId, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useReadily } from '@/context/ReadilyContext';
 import { SSR_ANCHOR_DATE } from '@/data/seed';
 import {
@@ -25,6 +25,23 @@ import { ReliabilityBadge } from '@/components/StudentCredibilityCard';
 function defaultFutureDateInput(baseMs: number, daysAhead: number): string {
   const d = new Date(baseMs + daysAhead * 24 * 60 * 60 * 1000);
   return d.toISOString().slice(0, 10);
+}
+
+function FlyerPrefillSync({
+  onPrefill,
+}: {
+  onPrefill: (event: string | null, cat: GoalCategory | null) => void;
+}) {
+  const searchParams = useSearchParams();
+  const ev = searchParams?.get('event') ?? null;
+  const rawCat = searchParams?.get('category');
+  useEffect(() => {
+    const validCat = GOAL_CATEGORIES.includes(rawCat as GoalCategory)
+      ? (rawCat as GoalCategory)
+      : null;
+    onPrefill(ev, validCat);
+  }, [ev, rawCat, onPrefill]);
+  return null;
 }
 
 export default function CreatePodPage() {
@@ -139,6 +156,14 @@ export default function CreatePodPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
+      <Suspense fallback={null}>
+        <FlyerPrefillSync
+          onPrefill={(ev, cat) => {
+            if (ev) setEventTag((curr) => curr || ev);
+            if (cat) setGoalCategory(cat);
+          }}
+        />
+      </Suspense>
       <div className="flex items-baseline justify-between gap-2">
         <h1
           id="main-title"

@@ -2,6 +2,7 @@ import React from 'react';
 import type { StudentLinks, UserProfile } from '@/types/readily';
 import { MaterialIcon } from './MaterialIcon';
 import { StatusChip } from './StatusChip';
+import { UserAvatar } from './UserAvatar';
 
 interface StudentCredibilityCardProps {
   user: UserProfile;
@@ -37,28 +38,31 @@ export function StudentCredibilityCard({
   return (
     <div className={compact ? 'g-card-subtle p-3.5' : 'g-card p-5'}>
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="truncate text-sm font-medium text-[var(--text)]">
-              {user.name}
-            </span>
-            {user.isCampusVerified ? (
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ok-text)]">
-                <MaterialIcon name="verified" size={15} />
-                <span>{user.university}</span>
+        <div className="flex min-w-0 items-center gap-3">
+          <UserAvatar user={user} size={compact ? 'sm' : 'md'} />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="truncate text-sm font-medium text-[var(--text)]">
+                {user.name}
               </span>
-            ) : (
-              <span className="text-xs text-[var(--text-secondary)]">
-                {user.university}
+              {user.isCampusVerified ? (
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ok-text)]">
+                  <MaterialIcon name="verified" size={15} />
+                  <span>{user.university}</span>
+                </span>
+              ) : (
+                <span className="text-xs text-[var(--text-secondary)]">
+                  {user.university}
+                </span>
+              )}
+              <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
+                · Sem {user.semester}
               </span>
-            )}
-            <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
-              · Sem {user.semester}
-            </span>
-          </div>
+            </div>
 
-          <div className="mt-0.5 text-xs text-[var(--text-secondary)]">
-            {user.primaryRole} · {user.major} · {user.weeklyHours}
+            <div className="mt-0.5 text-xs text-[var(--text-secondary)]">
+              {user.primaryRole} · {user.major} · {user.weeklyHours}
+            </div>
           </div>
         </div>
 

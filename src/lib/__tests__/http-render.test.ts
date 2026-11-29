@@ -86,9 +86,17 @@ describe('Next.js Production HTTP & Semantic HTML Audit', () => {
     }
   });
 
-  it('renders native <search> landmark on Pods lobby', async () => {
+  it('renders native <search> landmark, light sidebar links, and avatar-based Pod cards on lobby', async () => {
     const html = await (await fetch(`${BASE_URL}/`)).text();
     assert.match(html, /<search\b/);
+    assert.match(html, /New Pod/);
+    assert.match(html, /Upload Flyer/);
+    assert.match(html, /Explore Opportunities/);
+    assert.match(html, /Open Pods/);
+    assert.match(html, /My Pods/);
+    assert.match(html, /History/);
+    assert.match(html, /Completed Pods/);
+    assert.match(html, /View details/);
   });
 
   it('enforces Gated Channel privacy in rendered HTML until LAUNCHED', async () => {

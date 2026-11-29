@@ -6,6 +6,7 @@ import {
   MAX_PITCH_LENGTH,
   MIN_PITCH_LENGTH,
 } from '@/lib/domain';
+import { attachDialogDismissal, closeDialogSmoothly } from '@/lib/topLayer';
 import type { RoleSlot, StudentLinks, UserProfile } from '@/types/readily';
 import { MaterialIcon } from './MaterialIcon';
 import { ReliabilityBadge } from './StudentCredibilityCard';
@@ -74,54 +75,14 @@ export function ProofGateModal({
         dialog.showModal();
       }
     } else if (dialog.open) {
-      dialog.close();
+      void closeDialogSmoothly(dialog);
     }
   }, [slot]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
-
-    const handleClose = () => {
-      dialog.returnValue = '';
-      onClose();
-    };
-
-    // Fallback light-dismiss for engines without <dialog closedby="any">
-    let removeFallback: (() => void) | undefined;
-    if (!('closedBy' in HTMLDialogElement.prototype)) {
-      let pressedOutside = false;
-      const isOutside = (e: PointerEvent) => {
-        const rect = dialog.getBoundingClientRect();
-        return (
-          e.clientX < rect.left ||
-          e.clientX > rect.right ||
-          e.clientY < rect.top ||
-          e.clientY > rect.bottom
-        );
-      };
-      const onPointerDown = (e: PointerEvent) => {
-        pressedOutside = e.target === dialog && isOutside(e);
-      };
-      const onPointerUp = (e: PointerEvent) => {
-        if (pressedOutside && e.target === dialog && isOutside(e)) {
-          dialog.close();
-        }
-        pressedOutside = false;
-      };
-      dialog.addEventListener('pointerdown', onPointerDown);
-      dialog.addEventListener('pointerup', onPointerUp);
-      removeFallback = () => {
-        dialog.removeEventListener('pointerdown', onPointerDown);
-        dialog.removeEventListener('pointerup', onPointerUp);
-      };
-    }
-
-    dialog.addEventListener('close', handleClose);
-    return () => {
-      dialog.removeEventListener('close', handleClose);
-      removeFallback?.();
-    };
+    return attachDialogDismissal(dialog, onClose);
   }, [onClose]);
 
   const savedLinks = QUICK_LINK_KEYS.filter((k) =>
@@ -154,7 +115,7 @@ export function ProofGateModal({
       pitch: trimmedPitch,
     });
     if (ok) {
-      dialogRef.current?.close();
+      void closeDialogSmoothly(dialogRef.current);
     }
   };
 
@@ -185,7 +146,7 @@ export function ProofGateModal({
 
             <button
               type="button"
-              onClick={() => dialogRef.current?.close()}
+              onClick={() => void closeDialogSmoothly(dialogRef.current)}
               aria-label="Close"
               className="g-btn-secondary h-8 w-8 p-0"
             >
@@ -322,7 +283,7 @@ export function ProofGateModal({
           <div className="mt-6 flex items-center justify-end gap-2">
             <button
               type="button"
-              onClick={() => dialogRef.current?.close()}
+              onClick={() => void closeDialogSmoothly(dialogRef.current)}
               className="g-btn-secondary px-4 py-1.5 text-sm"
             >
               Cancel

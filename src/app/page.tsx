@@ -1,18 +1,49 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useReadily } from '@/context/ReadilyContext';
 import { GOAL_CATEGORIES } from '@/lib/domain';
 import type { GoalCategory } from '@/types/readily';
 import { MaterialIcon } from '@/components/MaterialIcon';
 import { PodCard } from '@/components/PodCard';
+import { PodDetailModal } from '@/components/PodDetailModal';
+
+type LobbyView = 'open' | 'explore' | 'history' | 'completed';
+
+function LobbyViewSync({ onView }: { onView: (v: LobbyView) => void }) {
+  const searchParams = useSearchParams();
+  const raw = searchParams?.get('view');
+  useEffect(() => {
+    if (
+      raw === 'explore' ||
+      raw === 'history' ||
+      raw === 'completed' ||
+      raw === 'open'
+    ) {
+      onView(raw);
+    } else {
+      onView('open');
+    }
+  }, [raw, onView]);
+  return null;
+}
+
+const VIEW_HEADINGS: Record<LobbyView, string> = {
+  open: 'Pods',
+  explore: 'Explore Opportunities',
+  history: 'History',
+  completed: 'Completed Pods',
+};
 
 export default function PodsLobbyPage() {
   const { state, currentUser, nowMs } = useReadily();
+  const [view, setView] = useState<LobbyView>('open');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<GoalCategory | 'ALL'>('ALL');
   const [openOnly, setOpenOnly] = useState(false);
+  const [selectedPodId, setSelectedPodId] = useState<string | null>(null);
 
   const recruitingCount = useMemo(
     () => state.pods.filter((p) => p.status === 'RECRUITING').length,
@@ -22,6 +53,16 @@ export default function PodsLobbyPage() {
   const filteredPods = useMemo(() => {
     const q = query.trim().toLowerCase();
     return state.pods.filter((pod) => {
+      if (view === 'completed' && pod.status !== 'COMPLETED') return false;
+      if (
+        view === 'history' &&
+        pod.status !== 'COMPLETED' &&
+        pod.status !== 'LAUNCHED' &&
+        pod.status !== 'EXPIRED'
+      ) {
+        return false;
+      }
+
       if (pod.status === 'EXPIRED' && openOnly) return false;
       if (openOnly && pod.status !== 'RECRUITING') return false;
       if (category !== 'ALL' && pod.goalCategory !== category) return false;
@@ -45,7 +86,7 @@ export default function PodsLobbyPage() {
 
       return haystack.includes(q);
     });
-  }, [state.pods, state.slots, state.users, query, category, openOnly]);
+  }, [state.pods, state.slots, state.users, view, query, category, openOnly]);
 
   const clearFilters = () => {
     setQuery('');
@@ -54,24 +95,30 @@ export default function PodsLobbyPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      <Suspense fallback={null}>
+        <LobbyViewSync onView={setView} />
+      </Suspense>
+
+      {/* Main Content Header */}
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1
           id="main-title"
           tabIndex={-1}
-          className="text-2xl font-medium tracking-tight text-[var(--text)]"
+          className="text-2xl font-semibold tracking-tight text-[var(--text)]"
         >
-          Pods
+          {VIEW_HEADINGS[view]}
         </h1>
         <span className="font-mono-tabular text-xs text-[var(--text-secondary)]">
           {filteredPods.length} pods · {recruitingCount} open
         </span>
       </div>
 
+      {/* Search & Category Filter Bar */}
       <search className="space-y-3">
         <form
           onSubmit={(e) => e.preventDefault()}
-          className="flex flex-col gap-3 sm:flex-row sm:items-center"
+          className="flex flex-col gap-2.5 sm:flex-row sm:items-center"
         >
           <div className="relative flex-1">
             <label htmlFor="pod-search-input" className="visually-hidden">
@@ -90,7 +137,7 @@ export default function PodsLobbyPage() {
               placeholder="Role, event, skill..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="g-input h-10 rounded-full pl-10 pr-9 text-sm"
+              className="g-input h-10 rounded-xl pl-10 pr-9 text-sm"
             />
             {query ? (
               <button
@@ -104,7 +151,7 @@ export default function PodsLobbyPage() {
             ) : null}
           </div>
 
-          <label className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 text-xs font-medium text-[var(--text-secondary)] transition-colors has-[:checked]:border-[var(--accent-border)] has-[:checked]:bg-[var(--accent-tint)] has-[:checked]:text-[var(--accent-tint-text)]">
+          <label className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-xs font-medium text-[var(--text-secondary)] transition-colors has-[:checked]:border-[var(--accent-border)] has-[:checked]:bg-[var(--accent-tint)] has-[:checked]:text-[var(--accent-tint-text)]">
             <input
               type="checkbox"
               name="openOnly"
@@ -139,8 +186,9 @@ export default function PodsLobbyPage() {
         </div>
       </search>
 
+      {/* Responsive 2–3 Column Pod Grid */}
       {filteredPods.length > 0 ? (
-        <ul role="list" className="grid gap-4 md:grid-cols-2">
+        <ul role="list" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {filteredPods.map((pod) => {
             const podSlots = state.slots.filter((s) => s.podId === pod.id);
             return (
@@ -153,6 +201,7 @@ export default function PodsLobbyPage() {
                     applications={state.applications}
                     currentUserId={currentUser.id}
                     nowMs={nowMs}
+                    onSelect={(id) => setSelectedPodId(id)}
                   />
                 </div>
               </li>
@@ -175,11 +224,16 @@ export default function PodsLobbyPage() {
               href="/create"
               className="font-medium text-[var(--accent)] hover:underline"
             >
-              New pod
+              New Pod
             </Link>
           )}
         </div>
       )}
+
+      <PodDetailModal
+        podId={selectedPodId}
+        onClose={() => setSelectedPodId(null)}
+      />
     </div>
   );
 }

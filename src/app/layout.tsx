@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { ReadilyProvider } from '@/context/ReadilyContext';
-import { TopNav } from '@/components/TopNav';
+import { AppSidebar } from '@/components/AppSidebar';
 import { FormValidationBridge } from '@/components/FormValidationBridge';
 
 export const metadata: Metadata = {
@@ -37,11 +37,13 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen bg-[var(--bg-subtle)] text-[var(--text)]">
         <ReadilyProvider>
-          <TopNav />
-          <FormValidationBridge />
-          <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-            {children}
-          </main>
+          <div className="min-h-screen lg:flex">
+            <AppSidebar />
+            <FormValidationBridge />
+            <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+              <div className="mx-auto max-w-6xl">{children}</div>
+            </main>
+          </div>
         </ReadilyProvider>
       </body>
     </html>
