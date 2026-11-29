@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSeedState } from '../../data/seed.ts';
 import {
+  authenticateUser,
   canViewGatedChannel,
   canViewMemberContact,
   computeReliabilityScore,
@@ -10,9 +11,12 @@ import {
   createPod,
   isCampusEmail,
   isValidHttpsUrl,
+  isValidProfileProofUrl,
   reconcileExpirations,
+  registerApplicant,
   releaseSlot,
   reviewApplication,
+  signOutUser,
   submitProofApplication,
   updateUserProfile,
   withdrawApplication,
@@ -421,6 +425,137 @@ describe('Readily Domain Engine', () => {
           ?.isCampusVerified,
         false
       );
+    }
+  });
+
+  it('enforces strict job-seeker vetting gates on registration and authenticates credentials', () => {
+    const seed = createSeedState(FIXED_NOW);
+
+    assert.equal(isValidProfileProofUrl('https://github.com'), false);
+    assert.equal(isValidProfileProofUrl('https://github.com/builder'), true);
+
+    const baseApplication = {
+      name: 'Farhan Pradipta',
+      campusEmail: 'farhan.pradipta@cs.ui.ac.id',
+      password: 'Password99',
+      university: 'Universitas Indonesia',
+      major: 'Computer Science',
+      semester: 6,
+      studentId: '2106750112',
+      primaryRole: 'Backend & Systems Engineer',
+      skills: ['Go', 'PostgreSQL', 'Docker'],
+      links: {
+        github: 'https://github.com/farhanpradipta',
+        linkedin: 'https://linkedin.com/in/farhanpradipta',
+      },
+      shippedSummary:
+        'Built distributed Raft key-value store in Go handling 18k ops/sec for systems lab.',
+      weeklyHours: '12–16 hrs/wk',
+      preferredMode: 'Hybrid' as const,
+      contactHandle: 'Discord @farhanp · WA +62 812-0000-1111',
+      acceptedPledge: true,
+    };
+
+    // Gate 1: Rejects non-campus consumer email
+    assert.equal(
+      registerApplicant(seed, {
+        ...baseApplication,
+        campusEmail: 'farhan@gmail.com',
+      }).ok,
+      false
+    );
+
+    // Gate 2: Rejects weak password or missing Student ID
+    assert.equal(
+      registerApplicant(seed, {
+        ...baseApplication,
+        password: 'short',
+      }).ok,
+      false
+    );
+    assert.equal(
+      registerApplicant(seed, {
+        ...baseApplication,
+        studentId: '12',
+      }).ok,
+      false
+    );
+
+    // Gate 3: Rejects fewer than 3 skills
+    assert.equal(
+      registerApplicant(seed, {
+        ...baseApplication,
+        skills: ['Go', 'SQL'],
+      }).ok,
+      false
+    );
+
+    // Gate 4: Rejects missing or bare-domain craft proof URL
+    assert.equal(
+      registerApplicant(seed, {
+        ...baseApplication,
+        links: {
+          github: 'https://github.com/',
+          linkedin: 'https://linkedin.com/in/farhanpradipta',
+        },
+      }).ok,
+      false
+    );
+
+    // Gate 5: Rejects missing LinkedIn / CV URL
+    assert.equal(
+      registerApplicant(seed, {
+        ...baseApplication,
+        links: {
+          github: 'https://github.com/farhanpradipta',
+        },
+      }).ok,
+      false
+    );
+
+    // Gate 6: Rejects short shipped summary or unchecked anti-ghosting pledge
+    assert.equal(
+      registerApplicant(seed, {
+        ...baseApplication,
+        shippedSummary: 'Too brief',
+      }).ok,
+      false
+    );
+    assert.equal(
+      registerApplicant(seed, {
+        ...baseApplication,
+        acceptedPledge: false,
+      }).ok,
+      false
+    );
+
+    // Full vetted application succeeds -> sign out -> sign back in with credentials
+    const registered = registerApplicant(seed, baseApplication);
+    assert.equal(registered.ok, true);
+    if (!registered.ok) return;
+
+    assert.equal(registered.state.currentUserId, registered.data.userId);
+    assert.equal(registered.state.isAuthenticated, true);
+
+    const signedOut = signOutUser(registered.state);
+    assert.equal(signedOut.ok, true);
+    if (!signedOut.ok) return;
+    assert.equal(signedOut.state.isAuthenticated, false);
+
+    const wrongPass = authenticateUser(signedOut.state, {
+      email: 'farhan.pradipta@cs.ui.ac.id',
+      password: 'WrongPassword1',
+    });
+    assert.equal(wrongPass.ok, false);
+
+    const signedIn = authenticateUser(signedOut.state, {
+      email: 'farhan.pradipta@cs.ui.ac.id',
+      password: 'Password99',
+    });
+    assert.equal(signedIn.ok, true);
+    if (signedIn.ok) {
+      assert.equal(signedIn.state.currentUserId, registered.data.userId);
+      assert.equal(signedIn.state.isAuthenticated, true);
     }
   });
 });

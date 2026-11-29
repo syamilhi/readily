@@ -2,6 +2,7 @@
 
 import React, { useEffect, useId, useRef } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useReadily } from '@/context/ReadilyContext';
 import { attachDialogDismissal, closeDialogSmoothly } from '@/lib/topLayer';
 import { MaterialIcon } from './MaterialIcon';
@@ -13,7 +14,15 @@ interface SettingsModalProps {
 }
 
 export function SettingsModal({ open, onClose }: SettingsModalProps) {
-  const { state, currentUser, setActiveUser, resetData } = useReadily();
+  const router = useRouter();
+  const {
+    state,
+    currentUser,
+    isAuthenticated,
+    setActiveUser,
+    handleSignOut,
+    resetData,
+  } = useReadily();
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const titleId = useId();
   const personaSelectId = useId();
@@ -103,14 +112,40 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
             </button>
 
             <div className="flex items-center gap-2">
-              <Link
-                href="/profile"
-                onClick={() => void closeDialogSmoothly(dialogRef.current)}
-                className="g-btn-primary px-4 py-1.5 text-xs"
-              >
-                <MaterialIcon name="person" size={15} />
-                <span>Edit profile</span>
-              </Link>
+              {isAuthenticated ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleSignOut();
+                      void closeDialogSmoothly(dialogRef.current).then(() => {
+                        router.push('/login');
+                      });
+                    }}
+                    className="g-btn-danger px-3.5 py-1.5 text-xs"
+                  >
+                    <MaterialIcon name="logout" size={15} />
+                    <span>Sign out</span>
+                  </button>
+                  <Link
+                    href="/profile"
+                    onClick={() => void closeDialogSmoothly(dialogRef.current)}
+                    className="g-btn-primary px-4 py-1.5 text-xs"
+                  >
+                    <MaterialIcon name="person" size={15} />
+                    <span>Edit profile</span>
+                  </Link>
+                </>
+              ) : (
+                <Link
+                  href="/login"
+                  onClick={() => void closeDialogSmoothly(dialogRef.current)}
+                  className="g-btn-primary px-4 py-1.5 text-xs"
+                >
+                  <MaterialIcon name="login" size={15} />
+                  <span>Sign in</span>
+                </Link>
+              )}
             </div>
           </div>
         </div>

@@ -84,6 +84,7 @@ export function PodDetailModal({ podId, onClose }: PodDetailModalProps) {
   const {
     state,
     currentUser,
+    isAuthenticated,
     nowMs,
     handleSubmitProof,
     handleWithdrawApplication,
@@ -171,20 +172,26 @@ export function PodDetailModal({ podId, onClose }: PodDetailModalProps) {
   }, [onClose]);
 
   const host = pod ? state.users.find((u) => u.id === pod.hostId) : undefined;
-  const isHost = pod ? pod.hostId === currentUser.id : false;
+  const viewerId = isAuthenticated ? currentUser.id : '';
+  const isHost = pod ? isAuthenticated && pod.hostId === viewerId : false;
 
-  const myLockedSlot = podSlots.find(
-    (s) => s.status === 'LOCKED' && s.lockedUserId === currentUser.id
-  );
-  const myActiveApp = podApplications.find(
-    (a) =>
-      a.applicantId === currentUser.id &&
-      (a.status === 'PENDING' || a.status === 'BACKUP')
-  );
+  const myLockedSlot = isAuthenticated
+    ? podSlots.find(
+        (s) => s.status === 'LOCKED' && s.lockedUserId === viewerId
+      )
+    : undefined;
+  const myActiveApp = isAuthenticated
+    ? podApplications.find(
+        (a) =>
+          a.applicantId === viewerId &&
+          (a.status === 'PENDING' || a.status === 'BACKUP')
+      )
+    : undefined;
 
-  const channelUnlocked = pod
-    ? canViewGatedChannel(pod, podSlots, currentUser.id)
-    : false;
+  const channelUnlocked =
+    pod && isAuthenticated
+      ? canViewGatedChannel(pod, podSlots, viewerId)
+      : false;
 
   const countdownTarget = pod
     ? pod.status === 'RECRUITING'
@@ -468,12 +475,14 @@ export function PodDetailModal({ podId, onClose }: PodDetailModalProps) {
                         a.status === 'ACCEPTED'
                     );
 
-                    const mySlotSub = podApplications.find(
-                      (a) =>
-                        a.slotId === slot.id &&
-                        a.applicantId === currentUser.id &&
-                        (a.status === 'PENDING' || a.status === 'BACKUP')
-                    );
+                    const mySlotSub = isAuthenticated
+                      ? podApplications.find(
+                          (a) =>
+                            a.slotId === slot.id &&
+                            a.applicantId === viewerId &&
+                            (a.status === 'PENDING' || a.status === 'BACKUP')
+                        )
+                      : undefined;
 
                     const canRelease =
                       isHost &&
@@ -484,11 +493,9 @@ export function PodDetailModal({ podId, onClose }: PodDetailModalProps) {
                         pod.status === 'LAUNCHED');
 
                     if (slot.status === 'LOCKED' && member) {
-                      const showContact = canViewMemberContact(
-                        state,
-                        member.id,
-                        currentUser.id
-                      );
+                      const showContact = isAuthenticated
+                        ? canViewMemberContact(state, member.id, viewerId)
+                        : false;
 
                       return (
                         <li
@@ -599,6 +606,27 @@ export function PodDetailModal({ podId, onClose }: PodDetailModalProps) {
 
                         {pod.status !== 'RECRUITING' ? (
                           <StatusChip label="Closed" tone="neutral" />
+                        ) : !isAuthenticated ? (
+                          <div className="flex items-center gap-2 pt-1">
+                            <Link
+                              href="/login"
+                              onClick={() =>
+                                void closeDialogSmoothly(dialogRef.current)
+                              }
+                              className="g-btn-secondary flex-1 py-1 text-xs"
+                            >
+                              Sign in
+                            </Link>
+                            <Link
+                              href="/register"
+                              onClick={() =>
+                                void closeDialogSmoothly(dialogRef.current)
+                              }
+                              className="g-btn-primary flex-1 py-1 text-xs"
+                            >
+                              Apply
+                            </Link>
+                          </div>
                         ) : isHost ? (
                           slotQueue.length > 0 ? (
                             <ul role="list" className="space-y-2 pt-1">

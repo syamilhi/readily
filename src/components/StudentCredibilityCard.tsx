@@ -16,6 +16,7 @@ const LINK_LABELS: { key: keyof StudentLinks; label: string }[] = [
   { key: 'behance', label: 'Behance' },
   { key: 'portfolio', label: 'Portfolio' },
   { key: 'linkedin', label: 'LinkedIn' },
+  { key: 'resume', label: 'CV / Resume' },
 ];
 
 export function ReliabilityBadge({ user }: { user: UserProfile }) {
@@ -77,6 +78,12 @@ export function StudentCredibilityCard({
           ) : null}
         </div>
       </div>
+
+      {!compact && user.shippedSummary ? (
+        <p className="mt-2.5 text-xs leading-relaxed text-[var(--text-secondary)]">
+          {user.shippedSummary}
+        </p>
+      ) : null}
 
       <div className="font-mono-tabular mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[var(--border-subtle)] pt-2.5 text-xs text-[var(--text-secondary)]">
         <span>{reliability.podsLaunched} launched</span>

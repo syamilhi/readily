@@ -43,6 +43,8 @@ describe('Next.js Production HTTP & Semantic HTML Audit', () => {
   it('renders all primary routes with semantic landmarks, color-scheme meta, and single <h1>', async () => {
     const routes = [
       '/',
+      '/login',
+      '/register',
       '/create',
       '/my-pods',
       '/profile',
@@ -97,6 +99,18 @@ describe('Next.js Production HTTP & Semantic HTML Audit', () => {
     assert.match(html, /History/);
     assert.match(html, /Completed Pods/);
     assert.match(html, /View details/);
+
+    const loginHtml = await (await fetch(`${BASE_URL}/login`)).text();
+    assert.match(loginHtml, /autocomplete="username"/i);
+    assert.match(loginHtml, /autocomplete="current-password"/i);
+
+    const registerHtml = await (await fetch(`${BASE_URL}/register`)).text();
+    assert.match(registerHtml, /autocomplete="username"/i);
+    assert.match(registerHtml, /autocomplete="new-password"/i);
+    assert.match(registerHtml, /aria-label="Vetting progression"/);
+    assert.match(registerHtml, /Campus email/);
+    assert.match(registerHtml, /CV \/ LinkedIn/);
+    assert.equal(registerHtml.includes('Vetting requirements'), false);
   });
 
   it('enforces Gated Channel privacy in rendered HTML until LAUNCHED', async () => {

@@ -1,0 +1,1126 @@
+'use client';
+
+import React, { useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useReadily } from '@/context/ReadilyContext';
+import {
+  COLLABORATION_MODES,
+  isCampusEmail,
+  isStrongPassword,
+  isValidProfileProofUrl,
+  MAX_SHIPPED_SUMMARY,
+  MIN_APPLICANT_SKILLS,
+  MIN_SHIPPED_SUMMARY,
+} from '@/lib/domain';
+import type { CollaborationMode, UserProfile } from '@/types/readily';
+import { MaterialIcon } from '@/components/MaterialIcon';
+import { StatusChip } from '@/components/StatusChip';
+import { StudentCredibilityCard } from '@/components/StudentCredibilityCard';
+
+const ROLE_TRACKS = [
+  'Backend & Systems Engineer',
+  'Frontend & Mobile Engineer',
+  'UI/UX Designer',
+  'ML & Data Engineer',
+  'Product & Strategy Lead',
+] as const;
+
+const SUGGESTED_SKILLS = [
+  'TypeScript',
+  'Go',
+  'Python',
+  'Next.js',
+  'PostgreSQL',
+  'Figma',
+  'Design Systems',
+  'PyTorch',
+  'Financial Modeling',
+  'Pitch Deck',
+  'Docker',
+  'SQL',
+] as const;
+
+const AVAILABILITY_TIERS = [
+  '8–12 hrs/wk',
+  '12–16 hrs/wk',
+  '16+ hrs/wk',
+] as const;
+
+interface VettingNode {
+  id: number;
+  label: string;
+  step: 1 | 2 | 3;
+  passed: boolean;
+  targetFieldId: string;
+}
+
+export default function RegisterPage() {
+  const router = useRouter();
+  const { handleRegister } = useReadily();
+
+  const stepHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+
+  // Step 1 (Nodes 1–2): Academic Identity & Credentials
+  const [name, setName] = useState('');
+  const [campusEmail, setCampusEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [university, setUniversity] = useState('');
+  const [major, setMajor] = useState('');
+  const [semester, setSemester] = useState(5);
+  const [studentId, setStudentId] = useState('');
+
+  // Step 2 (Nodes 3–5): Craft Track, Skills & Proof-of-Work Dossier
+  const [primaryRole, setPrimaryRole] = useState<string>(ROLE_TRACKS[0]);
+  const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
+  const [customSkill, setCustomSkill] = useState('');
+  const [github, setGithub] = useState('');
+  const [figma, setFigma] = useState('');
+  const [portfolio, setPortfolio] = useState('');
+  const [linkedin, setLinkedin] = useState('');
+  const [resume, setResume] = useState('');
+
+  // Step 3 (Node 6): Shipped Evidence, Availability & Anti-Ghosting Pledge
+  const [shippedSummary, setShippedSummary] = useState('');
+  const [weeklyHours, setWeeklyHours] = useState<string>(AVAILABILITY_TIERS[1]);
+  const [preferredMode, setPreferredMode] =
+    useState<CollaborationMode>('Hybrid');
+  const [contactHandle, setContactHandle] = useState('');
+  const [acceptedPledge, setAcceptedPledge] = useState(false);
+
+  const [formError, setFormError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const toggleSkill = (skill: string) => {
+    setSelectedSkills((prev) =>
+      prev.includes(skill)
+        ? prev.filter((s) => s !== skill)
+        : prev.length < 10
+          ? [...prev, skill]
+          : prev
+    );
+    if (formError) setFormError(null);
+  };
+
+  const addCustomSkill = () => {
+    const trimmed = customSkill.trim();
+    if (!trimmed) return;
+    if (!selectedSkills.includes(trimmed) && selectedSkills.length < 10) {
+      setSelectedSkills((prev) => [...prev, trimmed]);
+    }
+    setCustomSkill('');
+  };
+
+  // Real-Time Any-Order 6-Node Vetting Checks
+  const gate1Campus = isCampusEmail(campusEmail);
+  const gate2Standing =
+    name.trim().length >= 3 &&
+    isStrongPassword(password) &&
+    university.trim().length >= 2 &&
+    major.trim().length >= 2 &&
+    studentId.trim().length >= 4 &&
+    semester >= 1 &&
+    semester <= 14;
+  const gate3Skills =
+    primaryRole.trim().length >= 3 &&
+    selectedSkills.length >= MIN_APPLICANT_SKILLS;
+  const gate4CraftProof =
+    (github.trim() ? isValidProfileProofUrl(github) : false) ||
+    (figma.trim() ? isValidProfileProofUrl(figma) : false) ||
+    (portfolio.trim() ? isValidProfileProofUrl(portfolio) : false);
+  const gate5CvProof =
+    (linkedin.trim() ? isValidProfileProofUrl(linkedin) : false) ||
+    (resume.trim() ? isValidProfileProofUrl(resume) : false);
+  const gate6Commitment =
+    shippedSummary.trim().length >= MIN_SHIPPED_SUMMARY &&
+    shippedSummary.trim().length <= MAX_SHIPPED_SUMMARY &&
+    contactHandle.trim().length >= 5 &&
+    acceptedPledge;
+
+  const node2FocusId =
+    name.trim().length < 3
+      ? 'signup-name'
+      : !isStrongPassword(password)
+        ? 'signup-password'
+        : university.trim().length < 2
+          ? 'signup-university'
+          : major.trim().length < 2
+            ? 'signup-major'
+            : 'signup-student-id';
+
+  const node6FocusId =
+    shippedSummary.trim().length < MIN_SHIPPED_SUMMARY ||
+    shippedSummary.trim().length > MAX_SHIPPED_SUMMARY
+      ? 'signup-shipped'
+      : contactHandle.trim().length < 5
+        ? 'signup-contact'
+        : 'signup-pledge';
+
+  const vettingNodes: VettingNode[] = [
+    {
+      id: 1,
+      label: 'Campus email',
+      step: 1,
+      passed: gate1Campus,
+      targetFieldId: 'signup-email',
+    },
+    {
+      id: 2,
+      label: 'Academic ID',
+      step: 1,
+      passed: gate2Standing,
+      targetFieldId: node2FocusId,
+    },
+    {
+      id: 3,
+      label: '3+ Skills',
+      step: 2,
+      passed: gate3Skills,
+      targetFieldId: 'signup-custom-skill',
+    },
+    {
+      id: 4,
+      label: 'Work URL',
+      step: 2,
+      passed: gate4CraftProof,
+      targetFieldId: 'signup-github',
+    },
+    {
+      id: 5,
+      label: 'CV / LinkedIn',
+      step: 2,
+      passed: gate5CvProof,
+      targetFieldId: 'signup-linkedin',
+    },
+    {
+      id: 6,
+      label: 'Evidence & pledge',
+      step: 3,
+      passed: gate6Commitment,
+      targetFieldId: node6FocusId,
+    },
+  ];
+
+  const passedCount = vettingNodes.filter((n) => n.passed).length;
+
+  const previewUser: UserProfile = useMemo(
+    () => ({
+      id: 'u-applicant-preview',
+      name: name.trim() || 'Applicant Name',
+      campusEmail: campusEmail.trim() || 'name@university.ac.id',
+      isCampusVerified: gate1Campus,
+      university: university.trim() || 'University',
+      major: major.trim() || 'Department',
+      semester,
+      studentId: studentId.trim() || undefined,
+      primaryRole: primaryRole || ROLE_TRACKS[0],
+      skills: selectedSkills,
+      weeklyHours,
+      preferredMode,
+      shippedSummary: shippedSummary.trim() || undefined,
+      links: {
+        github: isValidProfileProofUrl(github) ? github.trim() : undefined,
+        figma: isValidProfileProofUrl(figma) ? figma.trim() : undefined,
+        portfolio: isValidProfileProofUrl(portfolio)
+          ? portfolio.trim()
+          : undefined,
+        linkedin: isValidProfileProofUrl(linkedin)
+          ? linkedin.trim()
+          : undefined,
+        resume: isValidProfileProofUrl(resume) ? resume.trim() : undefined,
+      },
+      contactHandle: contactHandle.trim() || 'Locked until launch',
+      reliability: {
+        score: 100,
+        podsLaunched: 0,
+        podsCompleted: 0,
+        ghostFlags: 0,
+      },
+    }),
+    [
+      name,
+      campusEmail,
+      gate1Campus,
+      university,
+      major,
+      semester,
+      studentId,
+      primaryRole,
+      selectedSkills,
+      weeklyHours,
+      preferredMode,
+      shippedSummary,
+      github,
+      figma,
+      portfolio,
+      linkedin,
+      resume,
+      contactHandle,
+    ]
+  );
+
+  const goToStep = (next: 1 | 2 | 3) => {
+    setFormError(null);
+    setStep(next);
+    requestAnimationFrame(() => {
+      stepHeadingRef.current?.focus();
+    });
+  };
+
+  const focusNode = (node: VettingNode) => {
+    setFormError(null);
+    setStep(node.step);
+    requestAnimationFrame(() => {
+      document.getElementById(node.targetFieldId)?.focus();
+    });
+  };
+
+  const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setFormError(null);
+
+    const res = handleRegister({
+      name,
+      campusEmail,
+      password,
+      university,
+      major,
+      semester,
+      studentId,
+      primaryRole,
+      skills: selectedSkills,
+      links: {
+        github: github.trim() || undefined,
+        figma: figma.trim() || undefined,
+        portfolio: portfolio.trim() || undefined,
+        linkedin: linkedin.trim() || undefined,
+        resume: resume.trim() || undefined,
+      },
+      shippedSummary,
+      weeklyHours,
+      preferredMode,
+      contactHandle,
+      acceptedPledge,
+    });
+
+    if (!res.ok) {
+      setSubmitting(false);
+      setFormError(res.error);
+      const firstIncomplete = vettingNodes.find((n) => !n.passed);
+      if (firstIncomplete) {
+        setStep(firstIncomplete.step);
+        requestAnimationFrame(() => {
+          document.getElementById(firstIncomplete.targetFieldId)?.focus();
+        });
+      }
+      return;
+    }
+
+    setSubmitting(true);
+    router.push('/');
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Top Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1
+          id="main-title"
+          tabIndex={-1}
+          className="text-2xl font-semibold tracking-tight text-[var(--text)]"
+        >
+          Builder application
+        </h1>
+
+        <StatusChip
+          label={`${passedCount}/6 nodes verified`}
+          tone={passedCount === 6 ? 'ok' : 'warn'}
+          icon={passedCount === 6 ? 'verified' : 'account_tree'}
+          mono
+        />
+      </div>
+
+      {/* Horizontal Connected 6-Node Vetting Progression */}
+      <nav
+        aria-label="Vetting progression"
+        className="g-card overflow-x-auto px-4 py-4 sm:px-6"
+      >
+        <ol className="flex min-w-[36rem] items-start justify-between sm:min-w-0">
+          {vettingNodes.map((node, idx) => {
+            const isCurrentStep = step === node.step;
+            const nextNode = vettingNodes[idx + 1];
+            const lineDone = node.passed && Boolean(nextNode?.passed);
+            const lineActive =
+              !lineDone && (isCurrentStep || nextNode?.step === step);
+
+            return (
+              <li
+                key={node.id}
+                className="flex flex-1 items-start last:flex-none"
+              >
+                <button
+                  type="button"
+                  aria-current={isCurrentStep ? 'step' : undefined}
+                  onClick={() => focusNode(node)}
+                  className="group flex w-20 shrink-0 flex-col items-center text-center sm:w-24"
+                >
+                  <span
+                    className={`font-mono-tabular inline-flex h-8 w-8 items-center justify-center rounded-full border text-xs font-medium transition-colors ${
+                      node.passed
+                        ? 'border-[var(--ok-text)] bg-[var(--ok-bg)] text-[var(--ok-text)]'
+                        : isCurrentStep
+                          ? 'border-[var(--accent)] bg-[var(--accent-tint)] text-[var(--accent-tint-text)] ring-2 ring-[var(--accent-border)]'
+                          : 'border-[var(--border-strong)] bg-[var(--surface-subtle)] text-[var(--text-muted)] group-hover:border-[var(--accent)] group-hover:text-[var(--text)]'
+                    }`}
+                  >
+                    {node.passed ? (
+                      <MaterialIcon name="check" size={15} />
+                    ) : (
+                      node.id
+                    )}
+                  </span>
+
+                  <span
+                    className={`mt-1.5 text-[11px] font-medium leading-tight transition-colors ${
+                      node.passed
+                        ? 'text-[var(--ok-text)]'
+                        : isCurrentStep
+                          ? 'text-[var(--text)]'
+                          : 'text-[var(--text-secondary)] group-hover:text-[var(--text)]'
+                    }`}
+                  >
+                    {node.label}
+                  </span>
+
+                  <span className="visually-hidden">
+                    {node.passed ? ' (Verified)' : ' (Required)'}
+                  </span>
+                </button>
+
+                {nextNode ? (
+                  <span
+                    aria-hidden="true"
+                    className={`mt-4 h-0.5 flex-1 transition-colors ${
+                      lineDone
+                        ? 'bg-[var(--ok-text)]'
+                        : lineActive
+                          ? 'bg-[var(--accent-border)]'
+                          : 'bg-[var(--border)]'
+                    }`}
+                  />
+                ) : null}
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
+
+      {/* 2-Column Layout: Form Left, Sticky Live Credibility Preview Right */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        <div className="lg:col-span-7">
+          <form onSubmit={onSubmit} className="g-card space-y-5 p-6" noValidate>
+            {/* STEP 1 (Nodes 1–2): Academic Identity & Credentials */}
+            <section hidden={step !== 1} className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2
+                  ref={step === 1 ? stepHeadingRef : undefined}
+                  tabIndex={-1}
+                  className="text-base font-medium tracking-tight text-[var(--text)]"
+                >
+                  Academic identity
+                </h2>
+                <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
+                  Nodes 1–2
+                </span>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="signup-name"
+                  className="block text-xs font-medium text-[var(--text)]"
+                >
+                  Full name *
+                </label>
+                <input
+                  id="signup-name"
+                  name="name"
+                  type="text"
+                  required
+                  autoComplete="name"
+                  enterKeyHint="next"
+                  placeholder="Nadia Kusuma"
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    if (formError) setFormError(null);
+                  }}
+                  className="g-input mt-1.5 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="signup-email"
+                    className="text-xs font-medium text-[var(--text)]"
+                  >
+                    Institutional email *
+                  </label>
+                  <StatusChip
+                    label={
+                      gate1Campus
+                        ? 'Verified domain'
+                        : campusEmail.trim()
+                          ? 'Requires .edu / .ac.id'
+                          : '.edu / .ac.id only'
+                    }
+                    tone={
+                      gate1Campus
+                        ? 'ok'
+                        : campusEmail.trim()
+                          ? 'danger'
+                          : 'neutral'
+                    }
+                    icon={gate1Campus ? 'verified' : 'school'}
+                  />
+                </div>
+                <input
+                  id="signup-email"
+                  name="email"
+                  type="email"
+                  required
+                  autoComplete="username"
+                  spellCheck={false}
+                  enterKeyHint="next"
+                  placeholder="name@std.stei.itb.ac.id"
+                  value={campusEmail}
+                  onChange={(e) => {
+                    setCampusEmail(e.target.value);
+                    if (formError) setFormError(null);
+                  }}
+                  className="g-input mt-1.5 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="signup-password"
+                    className="text-xs font-medium text-[var(--text)]"
+                  >
+                    Password *
+                  </label>
+                  <span className="font-mono-tabular text-[11px] text-[var(--text-muted)]">
+                    8+ chars · letter + number
+                  </span>
+                </div>
+                <div className="relative mt-1.5">
+                  <input
+                    id="signup-password"
+                    name="new-password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    pattern="(?=.*[A-Za-z])(?=.*\d).{8,}"
+                    autoComplete="new-password"
+                    enterKeyHint="next"
+                    placeholder="Min 8 chars, letter & number"
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (formError) setFormError(null);
+                    }}
+                    className="g-input py-2 pl-3 pr-10 text-sm"
+                  />
+                  <button
+                    type="button"
+                    aria-pressed={showPassword}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="absolute inset-y-0 right-2 my-auto inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
+                  >
+                    <MaterialIcon
+                      name={showPassword ? 'visibility_off' : 'visibility'}
+                      size={16}
+                    />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="signup-university"
+                    className="block text-xs font-medium text-[var(--text)]"
+                  >
+                    University *
+                  </label>
+                  <input
+                    id="signup-university"
+                    name="university"
+                    type="text"
+                    required
+                    autoComplete="organization"
+                    enterKeyHint="next"
+                    placeholder="ITB"
+                    value={university}
+                    onChange={(e) => {
+                      setUniversity(e.target.value);
+                      if (formError) setFormError(null);
+                    }}
+                    className="g-input mt-1.5 px-3 py-2 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="signup-major"
+                    className="block text-xs font-medium text-[var(--text)]"
+                  >
+                    Major / Department *
+                  </label>
+                  <input
+                    id="signup-major"
+                    name="major"
+                    type="text"
+                    required
+                    enterKeyHint="next"
+                    placeholder="Informatics"
+                    value={major}
+                    onChange={(e) => {
+                      setMajor(e.target.value);
+                      if (formError) setFormError(null);
+                    }}
+                    className="g-input mt-1.5 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="signup-student-id"
+                    className="block text-xs font-medium text-[var(--text)]"
+                  >
+                    Student / Academic ID *
+                  </label>
+                  <input
+                    id="signup-student-id"
+                    name="studentId"
+                    type="text"
+                    required
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    enterKeyHint="next"
+                    placeholder="13523041"
+                    value={studentId}
+                    onChange={(e) => {
+                      setStudentId(e.target.value);
+                      if (formError) setFormError(null);
+                    }}
+                    className="g-input font-mono-tabular mt-1.5 px-3 py-2 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="signup-semester"
+                    className="block text-xs font-medium text-[var(--text)]"
+                  >
+                    Current semester *
+                  </label>
+                  <input
+                    id="signup-semester"
+                    name="semester"
+                    type="number"
+                    required
+                    min={1}
+                    max={14}
+                    value={semester}
+                    onChange={(e) => setSemester(Number(e.target.value) || 1)}
+                    className="g-input font-mono-tabular mt-1.5 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-4">
+                <Link
+                  href="/login"
+                  className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text)]"
+                >
+                  Already vetted? Sign in
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => goToStep(2)}
+                  className="g-btn-primary px-4 py-2 text-xs"
+                >
+                  <span>Next: Work dossier</span>
+                  <MaterialIcon name="arrow_forward" size={16} />
+                </button>
+              </div>
+            </section>
+
+            {/* STEP 2 (Nodes 3–5): Craft Track, Skills & Proof-of-Work URLs */}
+            <section hidden={step !== 2} className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2
+                  ref={step === 2 ? stepHeadingRef : undefined}
+                  tabIndex={-1}
+                  className="text-base font-medium tracking-tight text-[var(--text)]"
+                >
+                  Work dossier
+                </h2>
+                <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
+                  Nodes 3–5
+                </span>
+              </div>
+
+              <fieldset>
+                <legend className="text-xs font-medium text-[var(--text)]">
+                  Primary role track *
+                </legend>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {ROLE_TRACKS.map((track) => (
+                    <label
+                      key={track}
+                      className="cursor-pointer rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)] has-[:checked]:border-[var(--accent-border)] has-[:checked]:bg-[var(--accent-tint)] has-[:checked]:text-[var(--accent-tint-text)]"
+                    >
+                      <input
+                        type="radio"
+                        name="primaryRole"
+                        value={track}
+                        checked={primaryRole === track}
+                        onChange={() => setPrimaryRole(track)}
+                        className="visually-hidden"
+                      />
+                      <span>{track}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[var(--text)]">
+                    Verified skills *
+                  </span>
+                  <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
+                    {selectedSkills.length}/10 · min {MIN_APPLICANT_SKILLS}
+                  </span>
+                </div>
+
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {SUGGESTED_SKILLS.map((skill) => {
+                    const active = selectedSkills.includes(skill);
+                    return (
+                      <button
+                        key={skill}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => toggleSkill(skill)}
+                        className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                          active
+                            ? 'border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent-tint-text)]'
+                            : 'border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text)]'
+                        }`}
+                      >
+                        {skill}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-2 flex gap-2">
+                  <label htmlFor="signup-custom-skill" className="visually-hidden">
+                    Custom skill
+                  </label>
+                  <input
+                    id="signup-custom-skill"
+                    name="customSkill"
+                    type="text"
+                    placeholder="Add custom skill..."
+                    value={customSkill}
+                    onChange={(e) => setCustomSkill(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        addCustomSkill();
+                      }
+                    }}
+                    className="g-input px-3 py-1.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={addCustomSkill}
+                    className="g-btn-secondary shrink-0 px-3.5 py-1 text-xs"
+                  >
+                    Add
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-3 border-t border-[var(--border-subtle)] pt-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[var(--text)]">
+                    Live craft artifacts (min 1 required) *
+                  </span>
+                  <StatusChip
+                    label={gate4CraftProof ? 'Artifact ready' : 'Required'}
+                    tone={gate4CraftProof ? 'ok' : 'warn'}
+                  />
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="signup-github"
+                      className="block text-[11px] font-medium text-[var(--text-secondary)]"
+                    >
+                      GitHub URL
+                    </label>
+                    <input
+                      id="signup-github"
+                      name="github"
+                      type="url"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      placeholder="https://github.com/username"
+                      value={github}
+                      onChange={(e) => {
+                        setGithub(e.target.value);
+                        if (formError) setFormError(null);
+                      }}
+                      className="g-input mt-1 px-3 py-1.5 text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="signup-figma"
+                      className="block text-[11px] font-medium text-[var(--text-secondary)]"
+                    >
+                      Figma / Behance URL
+                    </label>
+                    <input
+                      id="signup-figma"
+                      name="figma"
+                      type="url"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      placeholder="https://figma.com/@username"
+                      value={figma}
+                      onChange={(e) => {
+                        setFigma(e.target.value);
+                        if (formError) setFormError(null);
+                      }}
+                      className="g-input mt-1 px-3 py-1.5 text-xs"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="signup-portfolio"
+                      className="block text-[11px] font-medium text-[var(--text-secondary)]"
+                    >
+                      Portfolio URL
+                    </label>
+                    <input
+                      id="signup-portfolio"
+                      name="portfolio"
+                      type="url"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      placeholder="https://yourname.dev"
+                      value={portfolio}
+                      onChange={(e) => {
+                        setPortfolio(e.target.value);
+                        if (formError) setFormError(null);
+                      }}
+                      className="g-input mt-1 px-3 py-1.5 text-xs"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-3 border-t border-[var(--border-subtle)] pt-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[var(--text)]">
+                    Credential verification (min 1 required) *
+                  </span>
+                  <StatusChip
+                    label={gate5CvProof ? 'CV / LinkedIn ready' : 'Required'}
+                    tone={gate5CvProof ? 'ok' : 'warn'}
+                  />
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="signup-linkedin"
+                      className="block text-[11px] font-medium text-[var(--text-secondary)]"
+                    >
+                      LinkedIn URL
+                    </label>
+                    <input
+                      id="signup-linkedin"
+                      name="linkedin"
+                      type="url"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      placeholder="https://linkedin.com/in/username"
+                      value={linkedin}
+                      onChange={(e) => {
+                        setLinkedin(e.target.value);
+                        if (formError) setFormError(null);
+                      }}
+                      className="g-input mt-1 px-3 py-1.5 text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="signup-resume"
+                      className="block text-[11px] font-medium text-[var(--text-secondary)]"
+                    >
+                      CV / Resume URL
+                    </label>
+                    <input
+                      id="signup-resume"
+                      name="resume"
+                      type="url"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      placeholder="https://drive.google.com/file/..."
+                      value={resume}
+                      onChange={(e) => {
+                        setResume(e.target.value);
+                        if (formError) setFormError(null);
+                      }}
+                      className="g-input mt-1 px-3 py-1.5 text-xs"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-4">
+                <button
+                  type="button"
+                  onClick={() => goToStep(1)}
+                  className="g-btn-secondary px-4 py-1.5 text-xs"
+                >
+                  <MaterialIcon name="arrow_back" size={15} />
+                  <span>Previous</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => goToStep(3)}
+                  className="g-btn-primary px-4 py-1.5 text-xs"
+                >
+                  <span>Next: Evidence & pledge</span>
+                  <MaterialIcon name="arrow_forward" size={16} />
+                </button>
+              </div>
+            </section>
+
+            {/* STEP 3 (Node 6): Shipped Evidence, Availability & Anti-Ghosting Pledge */}
+            <section hidden={step !== 3} className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2
+                  ref={step === 3 ? stepHeadingRef : undefined}
+                  tabIndex={-1}
+                  className="text-base font-medium tracking-tight text-[var(--text)]"
+                >
+                  Evidence & pledge
+                </h2>
+                <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
+                  Node 6
+                </span>
+              </div>
+
+              <div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <label
+                    htmlFor="signup-shipped"
+                    className="text-xs font-medium text-[var(--text)]"
+                  >
+                    Shipped work evidence *
+                  </label>
+                  <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
+                    {shippedSummary.trim().length}/{MAX_SHIPPED_SUMMARY} · min{' '}
+                    {MIN_SHIPPED_SUMMARY}
+                  </span>
+                </div>
+                <textarea
+                  id="signup-shipped"
+                  name="shippedSummary"
+                  rows={3}
+                  minLength={MIN_SHIPPED_SUMMARY}
+                  maxLength={MAX_SHIPPED_SUMMARY}
+                  placeholder="Shipped build, role & outcome..."
+                  value={shippedSummary}
+                  onChange={(e) => {
+                    setShippedSummary(e.target.value);
+                    if (formError) setFormError(null);
+                  }}
+                  className="g-input mt-1.5 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <fieldset>
+                <legend className="text-xs font-medium text-[var(--text)]">
+                  Weekly availability *
+                </legend>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {AVAILABILITY_TIERS.map((tier) => (
+                    <label
+                      key={tier}
+                      className="cursor-pointer rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-1 text-xs font-medium text-[var(--text-secondary)] has-[:checked]:border-[var(--accent-border)] has-[:checked]:bg-[var(--accent-tint)] has-[:checked]:text-[var(--accent-tint-text)]"
+                    >
+                      <input
+                        type="radio"
+                        name="weeklyHours"
+                        value={tier}
+                        checked={weeklyHours === tier}
+                        onChange={() => setWeeklyHours(tier)}
+                        className="visually-hidden"
+                      />
+                      <span>{tier}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+
+              <fieldset>
+                <legend className="text-xs font-medium text-[var(--text)]">
+                  Preferred mode *
+                </legend>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {COLLABORATION_MODES.map((m) => (
+                    <label
+                      key={m}
+                      className="cursor-pointer rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-1 text-xs font-medium text-[var(--text-secondary)] has-[:checked]:border-[var(--accent-border)] has-[:checked]:bg-[var(--accent-tint)] has-[:checked]:text-[var(--accent-tint-text)]"
+                    >
+                      <input
+                        type="radio"
+                        name="preferredMode"
+                        value={m}
+                        checked={preferredMode === m}
+                        onChange={() => setPreferredMode(m)}
+                        className="visually-hidden"
+                      />
+                      <span>{m}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="signup-contact"
+                    className="text-xs font-medium text-[var(--text)]"
+                  >
+                    Direct contact handle *
+                  </label>
+                  <span className="inline-flex items-center gap-1 text-xs text-[var(--text-secondary)]">
+                    <MaterialIcon name="lock" size={14} />
+                    <span>Members only</span>
+                  </span>
+                </div>
+                <input
+                  id="signup-contact"
+                  name="contactHandle"
+                  type="text"
+                  required
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  enterKeyHint="done"
+                  placeholder="Discord @handle · WA +62..."
+                  value={contactHandle}
+                  onChange={(e) => {
+                    setContactHandle(e.target.value);
+                    if (formError) setFormError(null);
+                  }}
+                  className="g-input mt-1.5 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <label
+                htmlFor="signup-pledge"
+                className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] p-3.5 text-xs text-[var(--text)] has-[:checked]:border-[var(--accent)] has-[:checked]:bg-[var(--accent-tint)]"
+              >
+                <input
+                  id="signup-pledge"
+                  name="acceptedPledge"
+                  type="checkbox"
+                  required
+                  checked={acceptedPledge}
+                  onChange={(e) => {
+                    setAcceptedPledge(e.target.checked);
+                    if (formError) setFormError(null);
+                  }}
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                />
+                <span className="font-medium">
+                  I honor locked slots; unexcused drops record +1 ghost flag.
+                </span>
+              </label>
+
+              <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-4">
+                <button
+                  type="button"
+                  onClick={() => goToStep(2)}
+                  className="g-btn-secondary px-4 py-2 text-xs"
+                >
+                  <MaterialIcon name="arrow_back" size={15} />
+                  <span>Previous</span>
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="g-btn-primary px-5 py-2 text-sm"
+                >
+                  <MaterialIcon name="verified_user" size={16} />
+                  <span>Submit application</span>
+                </button>
+              </div>
+            </section>
+
+            {formError ? (
+              <div
+                role="alert"
+                className="flex items-center gap-1.5 text-xs font-medium text-[var(--danger-text)]"
+              >
+                <MaterialIcon name="error" size={15} />
+                <span>{formError}</span>
+              </div>
+            ) : null}
+          </form>
+        </div>
+
+        {/* Right Column: Sticky Live Credibility Preview Only */}
+        <aside className="lg:col-span-5">
+          <div className="space-y-2 lg:sticky lg:top-6">
+            <div className="flex items-baseline justify-between px-1">
+              <h2 className="text-sm font-medium text-[var(--text)]">
+                Credibility preview
+              </h2>
+              <span className="text-xs text-[var(--text-muted)]">Live</span>
+            </div>
+            <StudentCredibilityCard user={previewUser} canViewContact />
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}

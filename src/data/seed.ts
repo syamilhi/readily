@@ -14,6 +14,15 @@ export function createSeedState(now: Date = new Date()): ReadilyState {
 
   return {
     currentUserId: 'u-nadia',
+    isAuthenticated: true,
+    credentials: {
+      'nadia.kusuma@std.stei.itb.ac.id': 'Readily2026',
+      'rafa.pratama@ui.ac.id': 'Readily2026',
+      'alicia.tan@u.nus.edu': 'Readily2026',
+      'kevin.wijaya@mail.ugm.ac.id': 'Readily2026',
+      'maya.salsabila@binus.ac.id': 'Readily2026',
+      'dion.mahendra@stanford.edu': 'Readily2026',
+    },
     users: [
       {
         id: 'u-nadia',

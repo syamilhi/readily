@@ -39,7 +39,8 @@ export function AppSidebar() {
   const pathname = usePathname();
   const [activeView, setActiveView] = useState('open');
 
-  const { state, currentUser, notice, dismissNotice } = useReadily();
+  const { state, currentUser, isAuthenticated, notice, dismissNotice } =
+    useReadily();
 
   const [flyerOpen, setFlyerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -248,7 +249,7 @@ export function AppSidebar() {
 
         <div className="space-y-2">
           <Link
-            href="/create"
+            href={isAuthenticated ? '/create' : '/login'}
             onClick={isMobileSheet ? closeMobileDrawer : undefined}
             className="g-btn-primary w-full px-4 py-2 text-sm"
           >
@@ -301,29 +302,48 @@ export function AppSidebar() {
       </div>
 
       <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3.5">
-        <Link
-          href="/profile"
-          onClick={isMobileSheet ? closeMobileDrawer : undefined}
-          className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-1.5 py-1 hover:bg-[var(--surface-subtle)]"
-        >
-          <UserAvatar user={currentUser} size="sm" />
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="truncate text-xs font-medium text-[var(--text)]">
-                {currentUser.name}
-              </span>
-              {currentUser.isCampusVerified ? (
-                <span
-                  aria-hidden="true"
-                  className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--ok-text)]"
-                />
-              ) : null}
+        {isAuthenticated ? (
+          <Link
+            href="/profile"
+            onClick={isMobileSheet ? closeMobileDrawer : undefined}
+            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-1.5 py-1 hover:bg-[var(--surface-subtle)]"
+          >
+            <UserAvatar user={currentUser} size="sm" />
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-xs font-medium text-[var(--text)]">
+                  {currentUser.name}
+                </span>
+                {currentUser.isCampusVerified ? (
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--ok-text)]"
+                  />
+                ) : null}
+              </div>
+              <div className="font-mono-tabular truncate text-[11px] text-[var(--text-secondary)]">
+                {shortMajorLabel(currentUser.major)} · Sem {currentUser.semester}
+              </div>
             </div>
-            <div className="font-mono-tabular truncate text-[11px] text-[var(--text-secondary)]">
-              {shortMajorLabel(currentUser.major)} · Sem {currentUser.semester}
-            </div>
+          </Link>
+        ) : (
+          <div className="flex flex-1 items-center gap-1.5">
+            <Link
+              href="/login"
+              onClick={isMobileSheet ? closeMobileDrawer : undefined}
+              className="g-btn-secondary flex-1 px-2.5 py-1 text-xs"
+            >
+              Sign in
+            </Link>
+            <Link
+              href="/register"
+              onClick={isMobileSheet ? closeMobileDrawer : undefined}
+              className="g-btn-primary flex-1 px-2.5 py-1 text-xs"
+            >
+              Apply
+            </Link>
           </div>
-        </Link>
+        )}
 
         <button
           type="button"

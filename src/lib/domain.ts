@@ -3,8 +3,10 @@ import type {
   CreatePodInput,
   DomainResult,
   GoalCategory,
+  LoginInput,
   Pod,
   ReadilyState,
+  RegisterApplicantInput,
   ReleaseReason,
   ReleaseSlotInput,
   ReviewApplicationInput,
@@ -14,6 +16,7 @@ import type {
   StudentLinks,
   SubmitProofInput,
   UpdateProfileInput,
+  UserProfile,
 } from '../types/readily.ts';
 
 export const GOAL_CATEGORIES: readonly GoalCategory[] = [
@@ -41,6 +44,10 @@ export const MAX_SLOTS = 6;
 export const MIN_PITCH_LENGTH = 20;
 export const MAX_PITCH_LENGTH = 240;
 export const VERIFYING_WINDOW_HOURS = 48;
+export const MIN_APPLICANT_SKILLS = 3;
+export const MIN_SHIPPED_SUMMARY = 40;
+export const MAX_SHIPPED_SUMMARY = 280;
+export const MIN_PASSWORD_LENGTH = 8;
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -63,6 +70,41 @@ export function isValidHttpsUrl(raw: string): boolean {
   } catch {
     return false;
   }
+}
+
+export function isValidProfileProofUrl(raw: string): boolean {
+  if (!isValidHttpsUrl(raw)) return false;
+  try {
+    const parsed = new URL(raw.trim());
+    const pathClean = parsed.pathname.replace(/\/+/g, '').trim();
+    // For shared platforms (GitHub, Figma, Behance, LinkedIn, Drive), require a profile/file path
+    const sharedHosts = [
+      'github.com',
+      'www.github.com',
+      'figma.com',
+      'www.figma.com',
+      'behance.net',
+      'www.behance.net',
+      'linkedin.com',
+      'www.linkedin.com',
+      'drive.google.com',
+      'docs.google.com',
+    ];
+    if (sharedHosts.includes(parsed.hostname.toLowerCase())) {
+      return pathClean.length >= 2;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function isStrongPassword(password: string): boolean {
+  return (
+    password.length >= MIN_PASSWORD_LENGTH &&
+    /[A-Za-z]/.test(password) &&
+    /\d/.test(password)
+  );
 }
 
 export function isCampusEmail(email: string): boolean {
@@ -863,6 +905,7 @@ export function updateUserProfile(
     'behance',
     'linkedin',
     'portfolio',
+    'resume',
   ];
   for (const key of linkKeys) {
     const raw = input.links[key]?.trim();
@@ -922,6 +965,230 @@ export function switchUser(
     state: {
       ...state,
       currentUserId: userId,
+      isAuthenticated: true,
+    },
+  };
+}
+
+export function signOutUser(state: ReadilyState): DomainResult {
+  return {
+    ok: true,
+    data: undefined,
+    state: {
+      ...state,
+      isAuthenticated: false,
+    },
+  };
+}
+
+export function authenticateUser(
+  state: ReadilyState,
+  input: LoginInput
+): DomainResult<{ userId: string }> {
+  const email = input.email.trim().toLowerCase();
+  if (!email) {
+    return { ok: false, error: 'Enter your campus email address.' };
+  }
+  if (!input.password) {
+    return { ok: false, error: 'Enter your password.' };
+  }
+
+  const matchedUser = state.users.find(
+    (u) => u.campusEmail.toLowerCase() === email
+  );
+  if (!matchedUser) {
+    return { ok: false, error: 'No verified account matches this email.' };
+  }
+
+  const storedSecret = state.credentials?.[email];
+  if (storedSecret && storedSecret !== input.password) {
+    return { ok: false, error: 'Incorrect password for this account.' };
+  }
+  if (!storedSecret && input.password.length < MIN_PASSWORD_LENGTH) {
+    return { ok: false, error: 'Incorrect password for this account.' };
+  }
+
+  return {
+    ok: true,
+    data: { userId: matchedUser.id },
+    state: {
+      ...state,
+      currentUserId: matchedUser.id,
+      isAuthenticated: true,
+    },
+  };
+}
+
+export function registerApplicant(
+  state: ReadilyState,
+  input: RegisterApplicantInput
+): DomainResult<{ userId: string }> {
+  const name = input.name.trim();
+  if (name.length < 3 || !/\p{L}/u.test(name)) {
+    return { ok: false, error: 'Enter your full legal or academic name.' };
+  }
+
+  const email = input.campusEmail.trim().toLowerCase();
+  if (!isCampusEmail(email)) {
+    return {
+      ok: false,
+      error: 'Registration requires an institutional campus email (.edu / .ac.id).',
+    };
+  }
+
+  const duplicate = state.users.some(
+    (u) => u.campusEmail.toLowerCase() === email
+  );
+  if (duplicate) {
+    return { ok: false, error: 'An account with this campus email already exists.' };
+  }
+
+  if (!isStrongPassword(input.password)) {
+    return {
+      ok: false,
+      error: 'Password must be 8+ characters with at least one letter and number.',
+    };
+  }
+
+  const university = input.university.trim();
+  const major = input.major.trim();
+  const studentId = input.studentId.trim();
+  if (university.length < 2 || major.length < 2) {
+    return { ok: false, error: 'Complete your university and major.' };
+  }
+  if (studentId.length < 4 || studentId.length > 24) {
+    return { ok: false, error: 'Enter a valid academic Student ID (4–24 chars).' };
+  }
+
+  const semester = Math.round(input.semester);
+  if (!Number.isFinite(semester) || semester < 1 || semester > 14) {
+    return { ok: false, error: 'Semester must be between 1 and 14.' };
+  }
+
+  const primaryRole = input.primaryRole.trim();
+  if (primaryRole.length < 3) {
+    return { ok: false, error: 'Select or enter your primary craft role.' };
+  }
+
+  const uniqueSkills = Array.from(
+    new Set(input.skills.map((s) => s.trim()).filter(Boolean))
+  ).slice(0, 10);
+  if (uniqueSkills.length < MIN_APPLICANT_SKILLS) {
+    return {
+      ok: false,
+      error: `List at least ${MIN_APPLICANT_SKILLS} verifiable technical or domain skills.`,
+    };
+  }
+
+  const cleanedLinks: StudentLinks = {};
+  const linkKeys: (keyof StudentLinks)[] = [
+    'github',
+    'figma',
+    'behance',
+    'portfolio',
+    'linkedin',
+    'resume',
+  ];
+  for (const key of linkKeys) {
+    const raw = input.links[key]?.trim();
+    if (!raw) continue;
+    if (!isValidProfileProofUrl(raw)) {
+      return {
+        ok: false,
+        error: `Enter a complete https:// profile or file URL for ${key}.`,
+      };
+    }
+    cleanedLinks[key] = raw;
+  }
+
+  const hasCraftProof = Boolean(
+    cleanedLinks.github ||
+      cleanedLinks.figma ||
+      cleanedLinks.behance ||
+      cleanedLinks.portfolio
+  );
+  if (!hasCraftProof) {
+    return {
+      ok: false,
+      error: 'Attach at least one live work proof URL (GitHub, Figma, Behance, or Portfolio).',
+    };
+  }
+
+  const hasCvOrLinkedin = Boolean(cleanedLinks.linkedin || cleanedLinks.resume);
+  if (!hasCvOrLinkedin) {
+    return {
+      ok: false,
+      error: 'Attach your LinkedIn profile or CV/Resume URL for vetting.',
+    };
+  }
+
+  const shippedSummary = input.shippedSummary.trim();
+  if (
+    shippedSummary.length < MIN_SHIPPED_SUMMARY ||
+    shippedSummary.length > MAX_SHIPPED_SUMMARY
+  ) {
+    return {
+      ok: false,
+      error: `Shipped work summary must be ${MIN_SHIPPED_SUMMARY}–${MAX_SHIPPED_SUMMARY} characters.`,
+    };
+  }
+
+  const weeklyHours = input.weeklyHours.trim();
+  const contactHandle = input.contactHandle.trim();
+  if (!weeklyHours) {
+    return { ok: false, error: 'Select your weekly availability commitment.' };
+  }
+  if (contactHandle.length < 5) {
+    return {
+      ok: false,
+      error: 'Provide a direct contact handle (unlocked only to launched teammates).',
+    };
+  }
+
+  if (!input.acceptedPledge) {
+    return {
+      ok: false,
+      error: 'Confirm the Reliability Ledger & Anti-Ghosting commitment.',
+    };
+  }
+
+  const userId = makeId('u');
+  const newUser: UserProfile = {
+    id: userId,
+    name,
+    campusEmail: email,
+    isCampusVerified: true,
+    university,
+    major,
+    semester,
+    studentId,
+    primaryRole,
+    skills: uniqueSkills,
+    weeklyHours,
+    preferredMode: input.preferredMode,
+    shippedSummary,
+    links: cleanedLinks,
+    contactHandle,
+    reliability: {
+      score: 100,
+      podsLaunched: 0,
+      podsCompleted: 0,
+      ghostFlags: 0,
+    },
+  };
+
+  return {
+    ok: true,
+    data: { userId },
+    state: {
+      ...state,
+      currentUserId: userId,
+      isAuthenticated: true,
+      credentials: {
+        ...(state.credentials ?? {}),
+        [email]: input.password,
+      },
+      users: [newUser, ...state.users],
     },
   };
 }

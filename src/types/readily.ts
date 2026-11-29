@@ -33,6 +33,7 @@ export interface StudentLinks {
   behance?: string;
   linkedin?: string;
   portfolio?: string;
+  resume?: string;
 }
 
 export interface ReliabilityLedger {
@@ -55,6 +56,9 @@ export interface UserProfile {
   weeklyHours: string;
   links: StudentLinks;
   contactHandle: string;
+  studentId?: string;
+  shippedSummary?: string;
+  preferredMode?: CollaborationMode;
   reliability: ReliabilityLedger;
 }
 
@@ -111,6 +115,8 @@ export interface SlotReleaseAudit {
 
 export interface ReadilyState {
   currentUserId: string;
+  isAuthenticated?: boolean;
+  credentials?: Record<string, string>;
   users: UserProfile[];
   pods: Pod[];
   slots: RoleSlot[];
@@ -173,6 +179,29 @@ export interface UpdateProfileInput {
   weeklyHours: string;
   links: StudentLinks;
   contactHandle: string;
+}
+
+export interface RegisterApplicantInput {
+  name: string;
+  campusEmail: string;
+  password: string;
+  university: string;
+  major: string;
+  semester: number;
+  studentId: string;
+  primaryRole: string;
+  skills: string[];
+  links: StudentLinks;
+  shippedSummary: string;
+  weeklyHours: string;
+  preferredMode: CollaborationMode;
+  contactHandle: string;
+  acceptedPledge: boolean;
+}
+
+export interface LoginInput {
+  email: string;
+  password: string;
 }
 
 export type DomainResult<T = undefined> =

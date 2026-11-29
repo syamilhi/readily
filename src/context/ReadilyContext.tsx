@@ -11,12 +11,15 @@ import React, {
 } from 'react';
 import { createSeedState, SSR_ANCHOR_DATE } from '@/data/seed';
 import {
+  authenticateUser,
   confirmCompletion,
   confirmLaunchReady,
   createPod,
   reconcileExpirations,
+  registerApplicant,
   releaseSlot,
   reviewApplication,
+  signOutUser,
   submitProofApplication,
   switchUser,
   updateUserProfile,
@@ -29,7 +32,9 @@ import {
 import type {
   CreatePodInput,
   DomainResult,
+  LoginInput,
   ReadilyState,
+  RegisterApplicantInput,
   ReleaseSlotInput,
   ReviewApplicationInput,
   SubmitProofInput,
@@ -46,11 +51,15 @@ export interface TransientNotice {
 interface ReadilyContextValue {
   state: ReadilyState;
   currentUser: UserProfile;
+  isAuthenticated: boolean;
   nowMs: number;
   hydrated: boolean;
   notice: TransientNotice | null;
   dismissNotice: () => void;
   setActiveUser: (userId: string) => void;
+  handleLogin: (input: LoginInput) => DomainResult<{ userId: string }>;
+  handleRegister: (input: RegisterApplicantInput) => DomainResult<{ userId: string }>;
+  handleSignOut: () => DomainResult;
   resetData: () => void;
   handleCreatePod: (input: Omit<CreatePodInput, 'hostId'>) => DomainResult<{ podId: string }>;
   handleSubmitProof: (input: Omit<SubmitProofInput, 'applicantId'>) => DomainResult<{ applicationId: string }>;
@@ -145,6 +154,8 @@ export function ReadilyProvider({
     );
   }, [state.users, state.currentUserId]);
 
+  const isAuthenticated = state.isAuthenticated !== false;
+
   const setActiveUser = useCallback(
     (userId: string) => {
       const res = switchUser(state, userId);
@@ -155,6 +166,27 @@ export function ReadilyProvider({
     },
     [state, repo]
   );
+
+  const handleLogin = useCallback(
+    (input: LoginInput) => {
+      const res = authenticateUser(state, input);
+      return commitResult(res, 'Signed in');
+    },
+    [state, commitResult]
+  );
+
+  const handleRegister = useCallback(
+    (input: RegisterApplicantInput) => {
+      const res = registerApplicant(state, input);
+      return commitResult(res, 'Application verified · Welcome');
+    },
+    [state, commitResult]
+  );
+
+  const handleSignOut = useCallback(() => {
+    const res = signOutUser(state);
+    return commitResult(res, 'Signed out');
+  }, [state, commitResult]);
 
   const resetData = useCallback(() => {
     const fresh = repo.reset();
@@ -254,11 +286,15 @@ export function ReadilyProvider({
     () => ({
       state,
       currentUser,
+      isAuthenticated,
       nowMs,
       hydrated,
       notice,
       dismissNotice,
       setActiveUser,
+      handleLogin,
+      handleRegister,
+      handleSignOut,
       resetData,
       handleCreatePod,
       handleSubmitProof,
@@ -272,11 +308,15 @@ export function ReadilyProvider({
     [
       state,
       currentUser,
+      isAuthenticated,
       nowMs,
       hydrated,
       notice,
       dismissNotice,
       setActiveUser,
+      handleLogin,
+      handleRegister,
+      handleSignOut,
       resetData,
       handleCreatePod,
       handleSubmitProof,
