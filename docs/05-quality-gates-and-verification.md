@@ -75,7 +75,7 @@ All four quality gates pass with zero errors and zero warnings against the works
 
 | Gate | Command | Result |
 | :--- | :--- | :--- |
-| **UI Copy & Token Hygiene** | `npm run audit:ui` | `0 UI discipline flag(s) across 16 TSX/JSX file(s)` |
+| **UI Copy & Token Hygiene** | `npm run audit:ui` | `0 UI discipline flag(s) across 20 TSX/JSX file(s)` |
 | **Gradient & Shadow Restraint** | `grep -rn 'bg-gradient\|shadow-' src/app src/components` | `0 matches` (strictly `1px` hairline borders & flat tokens) |
 | **Static Type Safety** | `npm run typecheck` | `0 errors` (`tsc --noEmit`, TypeScript `5.9.3`) |
 | **Production Build** | `npm run build` | `✓ Compiled successfully` (Next.js `16.4.6` Turbopack; 6/6 static & dynamic routes) |

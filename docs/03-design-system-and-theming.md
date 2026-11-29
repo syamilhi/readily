@@ -115,7 +115,9 @@ Readily combines HTML `<meta name="color-scheme">`, CSS `light-dark()`, `:has()`
 | `.g-card` | `var(--surface)` background, `1px solid var(--border)`, `16px` radius |
 | `.g-card-subtle` | `var(--surface-subtle)` background, `1px solid var(--border-subtle)`, `12px` radius |
 | `.g-btn-primary` | Pill (`9999px`), `min-block-size: 2.25rem`, `var(--accent)` fill, `var(--accent-ink)` text, `:hover:not(:disabled)` |
+| `.g-btn-soft` | Pill (`9999px`), `var(--accent-tint)` fill, `1px solid var(--accent-border)`, `var(--accent-tint-text)` text (used for secondary sidebar CTA `Upload Flyer`) |
 | `.g-btn-secondary` | Pill (`9999px`), `var(--surface)` fill, `1px solid var(--border)`, hover shifts to `var(--surface-subtle)` + `var(--border-strong)` |
+| `.g-btn-ok` | Pill (`9999px`), `var(--ok-bg)` fill, `1px solid var(--ok-border)`, `var(--ok-text)` text (used for unlocked `WhatsApp / Channel` CTA) |
 | `.g-btn-danger` | Pill (`9999px`), subtle `var(--danger-bg)` fill + `var(--danger-border)` + `var(--danger-text)` |
 | `.g-btn-danger-solid` | Pill (`9999px`), solid `var(--danger-solid)` fill + `var(--accent-ink)` text for modal confirmation |
 | `.g-input` | `8px` radius, `1px solid var(--border)`, `font: inherit`, `textarea.g-input { resize: vertical }`, focus border `var(--accent)` |

@@ -13,8 +13,9 @@ This `docs/` directory serves as the complete architectural, product, design-sys
 | **[01 — Product & Lifecycle](./01-product-and-lifecycle.md)** | Product boundaries, core mechanics, `RECRUITING → VERIFYING → LAUNCHED → COMPLETED / EXPIRED` lifecycle, Ghost Recovery, Reliability Ledger formula, and edge-case resolutions. |
 | **[02 — Domain & Data Layer](./02-domain-and-data-layer.md)** | Layered architecture, TypeScript data schema (`src/types/readily.ts`), pure domain engine (`src/lib/domain.ts`), `ReadilyRepository` persistence & self-healing, deterministic SSR hydration, seeded personas/pods, and production Supabase/Firebase adapter guide. |
 | **[03 — Design System & Theming](./03-design-system-and-theming.md)** | Google Minimalist visual standard, full light/dark CSS custom property catalog (`src/app/globals.css`), FOUC-free `<meta name="color-scheme">` + `light-dark()` theming, typography, Material Symbols, and reusable CSS primitives. |
-| **[04 — UI Screens & Web Platform](./04-ui-screens-and-web-platform.md)** | Walkthrough of all 5 Next.js App Router screens and 9 shared components, native `<dialog>` modals with light-dismiss & CSS scroll containment, deferred `:user-invalid` + ARIA validation bridge, `<search>` landmark, and WCAG accessibility patterns. |
+| **[04 — UI Screens & Web Platform](./04-ui-screens-and-web-platform.md)** | Walkthrough of all 5 Next.js App Router screens and 13 shared components, native `<dialog>` modals with light-dismiss & CSS scroll containment, deferred `:user-invalid` + ARIA validation bridge, `<search>` landmark, and WCAG accessibility patterns. |
 | **[05 — Quality Gates & Verification](./05-quality-gates-and-verification.md)** | Affordance-over-explanation UI law (`AGENTS.md`), AST copy/token scanner (`flag_ui_copy.mjs`), 3-suite automated test harness (`domain`, `repository`, live `next start` HTTP/HTML audit), and verification benchmarks. |
+| **[06 — UI Redesign & Decisions (ADR)](./06-ui-redesign-and-decisions.md)** | Complete documentation of the sidebar, avatar PodCard, and 2-column `PodDetailModal` redesign alongside the 10 Architecture & Design Decisions (`ADR-01`–`ADR-10`) explaining the reasoning behind every choice. |
 
 ---
 
@@ -53,24 +54,29 @@ readily/
     ├── lib/
     │   ├── domain.ts                                           (927 lines)   Pure state machine, validators & privacy gates
     │   ├── repository.ts                                        (76 lines)   Typed ReadilyRepository + localStorage adapter
+    │   ├── topLayer.ts                                         (126 lines)   Smooth <dialog> exit & light-dismiss helper
     │   └── __tests__/
     │       ├── domain.test.ts                                  (426 lines)   Domain lifecycle & edge-case unit suite
     │       ├── repository.test.ts                               (86 lines)   Persistence, self-healing & reset suite
-    │       └── http-render.test.ts                             (120 lines)   Live Next.js server HTML & privacy audit
+    │       └── http-render.test.ts                             (128 lines)   Live Next.js server HTML & privacy audit
     ├── data/
-    │   └── seed.ts                                             (534 lines)   SSR_ANCHOR_DATE + 6 personas + 5 lifecycle pods
+    │   └── seed.ts                                             (536 lines)   SSR_ANCHOR_DATE + 6 personas + 5 lifecycle pods
     ├── context/
-    │   └── ReadilyContext.tsx                                  (303 lines)   Thin React state/repository/notice provider
+    │   └── ReadilyContext.tsx                                  (308 lines)   Thin React state/repository/notice provider
     ├── components/
+    │   ├── AppSidebar.tsx                                      (385 lines)   Light left sidebar + mobile swipeable drawer
     │   ├── FormValidationBridge.tsx                            (185 lines)   :user-invalid <-> aria-invalid + live announcer
     │   ├── MaterialIcon.tsx                                     (23 lines)   CLS-safe Material Symbols Outlined wrapper
-    │   ├── PodCard.tsx                                         (194 lines)   Lobby/list Pod card with inline slot matrix
-    │   ├── ProofGateModal.tsx                                  (342 lines)   Native <dialog> Proof-of-Readiness modal
-    │   ├── ReleaseSlotModal.tsx                                (254 lines)   Native <dialog> Ghost Recovery & Backup modal
+    │   ├── PodCard.tsx                                         (224 lines)   Avatar-based Pod card (lg Host + md member slots)
+    │   ├── PodDetailModal.tsx                                  (553 lines)   2-column Detailed Information & inline Proof modal
+    │   ├── ProofGateModal.tsx                                  (259 lines)   Native <dialog> Proof-of-Readiness modal
+    │   ├── ReleaseSlotModal.tsx                                (215 lines)   Native <dialog> Ghost Recovery & Backup modal
+    │   ├── SettingsModal.tsx                                   (118 lines)   Appearance, persona switch & workspace reset modal
     │   ├── StatusChip.tsx                                       (87 lines)   Semantic status pills (Pod, Slot, Application)
-    │   ├── StudentCredibilityCard.tsx                          (131 lines)   Two-sided academic, link & reliability card
+    │   ├── StudentCredibilityCard.tsx                          (135 lines)   Two-sided academic, link & reliability card
     │   ├── ThemeToggle.tsx                                     (104 lines)   System-aware Light/Dark color-scheme toggle
-    │   └── TopNav.tsx                                          (159 lines)   Primary navigation, persona switcher & toast bar
+    │   ├── UploadFlyerModal.tsx                                (168 lines)   Competition flyer upload -> Create Pod prefill
+    │   └── UserAvatar.tsx                                      (147 lines)   Tokenized SVG portrait avatars + Host ring
     └── app/
         ├── globals.css                                         (508 lines)   Light/Dark tokens, <dialog> & form primitives
         ├── layout.tsx                                           (49 lines)   Root HTML shell & FOUC-free color-scheme init

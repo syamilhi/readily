@@ -2,15 +2,15 @@
 
 ## 1. App Router Screen Architecture (`src/app/**`)
 
-Every route renders inside `RootLayout` (`src/app/layout.tsx`), which provides `<TopNav />`, `<FormValidationBridge />`, and a single `<main>` landmark with a focusable `<h1 id="main-title" tabIndex={-1}>` target for the keyboard skip link.
+Every route renders inside `RootLayout` (`src/app/layout.tsx`), which provides the light-themed left `<AppSidebar />` (collapsing to a native swipeable `<dialog className="mobile-drawer">` on smaller viewports), `<FormValidationBridge />`, and a `<main>` landmark with a focusable `<h1 id="main-title" tabIndex={-1}>` target for the keyboard skip link.
 
-### 1.1 Pods Lobby — `/` (`src/app/page.tsx`)
-- **Header**: `<h1>Pods</h1>` paired with live tabular summary (`{filteredPods.length} pods · {recruitingCount} open`).
+### 1.1 Pods Lobby & Detail Modal — `/` (`src/app/page.tsx` + `src/components/PodDetailModal.tsx`)
+- **Header**: Contextual title (`Pods`, `Explore Opportunities`, `History`, `Completed Pods`) paired with live tabular summary (`{filteredPods.length} pods · {recruitingCount} open`).
 - **Search & Filter Bar (`<search>` Landmark)**:
-  - Pill `<input type="search">` matching across Pod title, scope, event tag, category, collaboration mode, Host name/university, and every slot's role title & required proof label, with an inline clear button.
-  - Binary `Open only` checkbox pill styled purely via CSS `has-[:checked]`.
-  - Mutually exclusive category filter pills (`All`, `Hackathon`, `Case Competition`, `Research`, `Quick Build`) exposing `aria-pressed`.
-- **Grid & Empty State**: 2-column responsive `<ul role="list">` of `<PodCard>` items; empty filter states collapse to a single-line card (`No matching pods` + `Clear filters` action).
+  - Search `<input type="search">` (`Role, event, skill...`) paired on the right with the binary `Open only` checkbox control (`has-[:checked]`), and category filter pills (`All`, `Hackathon`, `Case Competition`, `Research`, `Quick Build`) underneath.
+- **2–3 Column Avatar Pod Grid (`md:grid-cols-2 xl:grid-cols-3`)**:
+  - Each `<PodCard>` displays status/category chips, countdown, title, 2-line summary, compact Host/campus/eligibility line, and **horizontal circular avatar slots** (`w-14 h-14` ringed Host avatar + `w-10 h-10` member avatars + dashed `+` placeholders for open roles).
+  - Clicking `View details` / `Open pod` (or any card title / open `+` slot) opens the **2-Column `<PodDetailModal>`** featuring Event + countdown, full description, Eligibility & commitment, the 3-stage **Readiness Roadmap**, numbered **Role-Locked Pod** slots with inline `Apply with proof` URL submission, and contextual footer actions (`Confirm Ready`, `WhatsApp / Channel`, `Close`).
 
 ### 1.2 Pod Workspace — `/pods/[id]` (`src/app/pods/[id]/page.tsx`)
 Adapts cleanly across all 5 Pod lifecycle states without tutorial prose:
@@ -47,10 +47,14 @@ Adapts cleanly across all 5 Pod lifecycle states without tutorial prose:
 
 | Component | Key Craft & Props |
 | :--- | :--- |
-| **`TopNav.tsx`** | Sticky header, focus-revealing `.skip-link`, Primary `<nav>` with live action badge on `My pods` (pending Host reviews + unconfirmed `VERIFYING` slots), compact persona `<select>` (`max-w-[11rem] truncate`), `<ThemeToggle />`, `New pod` CTA, and transient `role="status"` feedback bar. |
-| **`PodCard.tsx`** | Scannable Pod summary card with status/category chips, tabular countdown, Host credibility row, inline numbered Role-Locked Slot matrix, and contextual footer CTA (`Confirm ready`, `Review (N)`, or `Open pod`). |
-| **`StudentCredibilityCard.tsx`** | Renders name, campus verification badge, semester, role/major/hours, earned Reliability Ledger (`New` vs `${score}%` + ghost flag chip), external work-link pills, and gated contact state (`Members only` vs unlocked handle). |
-| **`ProofGateModal.tsx`** | Native `<dialog>` modal for Proof-of-Readiness submissions; adapts URL placeholder to `slot.requiredProofLabel` (`figma.com`, `behance.net`, `docs.google.com/presentation`, `github.com`), offers 1-click saved-link pills, and enforces `https://` + `20..240` char pitch. |
+| **`AppSidebar.tsx`** | Fixed light left sidebar (`w-60`) + swipeable mobile `<dialog class="mobile-drawer">`, stacked `+ New Pod` and `Upload Flyer` CTAs, 5 view links with live action badge on `My Pods`, user profile footer, and transient `role="status"` toast. |
+| **`PodCard.tsx`** | Decluttered card with status/category chips, countdown, Host/campus/eligibility metadata line, horizontal circular avatar slots (`w-14` ringed Host + `w-10` peers + dashed `+` open slots), and `View details >` / `Open pod >` action. |
+| **`PodDetailModal.tsx`** | Centered wide (`48rem`) 2-column `<dialog>`: Left column shows Event + countdown, description, Eligibility, and 3-stage Readiness Roadmap; Right column shows numbered Role-Locked slots with inline `Apply with proof` submission and Host review controls. |
+| **`UserAvatar.tsx`** | Deterministic, tokenized SVG portrait avatars (`xs`, `sm`, `md`, `lg`) with optional `ring="host"` highlight and zero hardcoded hex colors in TSX. |
+| **`UploadFlyerModal.tsx`** | Native `<dialog>` accepting competition poster images/PDFs, inferring event names, and pre-populating `/create?event=...&category=...`. |
+| **`SettingsModal.tsx`** | Native `<dialog>` triggered from the sidebar footer gear button, housing `ThemeToggle`, active persona switcher, `Reset workspace`, and `Edit profile`. |
+| **`StudentCredibilityCard.tsx`** | Renders portrait avatar, name, campus verification badge, semester, role/major/hours, earned Reliability Ledger (`New` vs `${score}%` + ghost flag chip), external work-link pills, and gated contact state. |
+| **`ProofGateModal.tsx`** | Standalone native `<dialog>` modal used on `/pods/[id]` full-page workspace for Proof-of-Readiness submissions. |
 | **`ReleaseSlotModal.tsx`** | Native `<dialog>` modal for Ghost Recovery; exposes radio options for `ReleaseReason` (`+1 ghost flag` vs `No penalty`) and replacement (`Reopen slot` vs `Promote · Backup`), placing initial `autoFocus` on safe `Cancel`. |
 | **`StatusChip.tsx`** | Semantic pill components (`StatusChip`, `PodStatusChip`, `SlotStatusChip`, `ApplicationStatusChip`) combining Material Symbols icons + text labels so state is never conveyed by color alone. |
 | **`ThemeToggle.tsx`** | Accessible icon button (`Switch to dark theme` / `Switch to light theme`) managing `<meta name="color-scheme">`, `data-theme`, and `localStorage` with system-preference reversion. |
