@@ -47,12 +47,96 @@ const AVAILABILITY_TIERS = [
   '16+ hrs/wk',
 ] as const;
 
+type NodeId = 1 | 2 | 3 | 4 | 5 | 6;
+
+const TOTAL_NODES = 6;
+
 interface VettingNode {
-  id: number;
+  id: NodeId;
   label: string;
-  step: 1 | 2 | 3;
   passed: boolean;
   targetFieldId: string;
+}
+
+function StepFooter({
+  step,
+  onPrev,
+  onNext,
+  submitting,
+}: {
+  step: NodeId;
+  onPrev: () => void;
+  onNext: () => void;
+  submitting: boolean;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-4">
+      {step === 1 ? (
+        <Link
+          href="/login"
+          className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text)]"
+        >
+          Already vetted? Sign in
+        </Link>
+      ) : (
+        <button
+          type="button"
+          onClick={onPrev}
+          className="g-btn-secondary px-4 py-2 text-xs"
+        >
+          <MaterialIcon name="arrow_back" size={15} />
+          <span>Previous</span>
+        </button>
+      )}
+
+      {step === TOTAL_NODES ? (
+        <button
+          type="submit"
+          disabled={submitting}
+          className="g-btn-primary px-5 py-2 text-sm"
+        >
+          <MaterialIcon name="verified_user" size={16} />
+          <span>Submit application</span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={onNext}
+          className="g-btn-primary px-4 py-2 text-xs"
+        >
+          <span>Next</span>
+          <MaterialIcon name="arrow_forward" size={16} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function StepHeader({
+  step,
+  title,
+  headingRef,
+  active,
+}: {
+  step: NodeId;
+  title: string;
+  headingRef: React.RefObject<HTMLHeadingElement | null>;
+  active: boolean;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <h2
+        ref={active ? headingRef : undefined}
+        tabIndex={-1}
+        className="text-base font-medium tracking-tight text-[var(--text)]"
+      >
+        {title}
+      </h2>
+      <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
+        {step}/{TOTAL_NODES}
+      </span>
+    </div>
+  );
 }
 
 export default function RegisterPage() {
@@ -60,29 +144,35 @@ export default function RegisterPage() {
   const { handleRegister } = useReadily();
 
   const stepHeadingRef = useRef<HTMLHeadingElement | null>(null);
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [step, setStep] = useState<NodeId>(1);
 
-  // Step 1 (Nodes 1–2): Academic Identity & Credentials
+  // Node 1: Account
   const [name, setName] = useState('');
   const [campusEmail, setCampusEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+
+  // Node 2: Academic ID
   const [university, setUniversity] = useState('');
   const [major, setMajor] = useState('');
   const [semester, setSemester] = useState(5);
   const [studentId, setStudentId] = useState('');
 
-  // Step 2 (Nodes 3–5): Craft Track, Skills & Proof-of-Work Dossier
+  // Node 3: Skills
   const [primaryRole, setPrimaryRole] = useState<string>(ROLE_TRACKS[0]);
   const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
   const [customSkill, setCustomSkill] = useState('');
+
+  // Node 4: Work URL
   const [github, setGithub] = useState('');
   const [figma, setFigma] = useState('');
   const [portfolio, setPortfolio] = useState('');
+
+  // Node 5: CV / LinkedIn
   const [linkedin, setLinkedin] = useState('');
   const [resume, setResume] = useState('');
 
-  // Step 3 (Node 6): Shipped Evidence, Availability & Anti-Ghosting Pledge
+  // Node 6: Shipped Evidence, Availability & Anti-Ghosting Pledge
   const [shippedSummary, setShippedSummary] = useState('');
   const [weeklyHours, setWeeklyHours] = useState<string>(AVAILABILITY_TIERS[1]);
   const [preferredMode, setPreferredMode] =
@@ -114,10 +204,10 @@ export default function RegisterPage() {
   };
 
   // Real-Time Any-Order 6-Node Vetting Checks
-  const gate1Campus = isCampusEmail(campusEmail);
+  const campusVerified = isCampusEmail(campusEmail);
+  const gate1Account =
+    name.trim().length >= 3 && campusVerified && isStrongPassword(password);
   const gate2Standing =
-    name.trim().length >= 3 &&
-    isStrongPassword(password) &&
     university.trim().length >= 2 &&
     major.trim().length >= 2 &&
     studentId.trim().length >= 4 &&
@@ -139,16 +229,21 @@ export default function RegisterPage() {
     contactHandle.trim().length >= 5 &&
     acceptedPledge;
 
-  const node2FocusId =
+  const node1FocusId =
     name.trim().length < 3
       ? 'signup-name'
-      : !isStrongPassword(password)
-        ? 'signup-password'
-        : university.trim().length < 2
-          ? 'signup-university'
-          : major.trim().length < 2
-            ? 'signup-major'
-            : 'signup-student-id';
+      : !campusVerified
+        ? 'signup-email'
+        : 'signup-password';
+
+  const node2FocusId =
+    university.trim().length < 2
+      ? 'signup-university'
+      : major.trim().length < 2
+        ? 'signup-major'
+        : studentId.trim().length < 4
+          ? 'signup-student-id'
+          : 'signup-semester';
 
   const node6FocusId =
     shippedSummary.trim().length < MIN_SHIPPED_SUMMARY ||
@@ -161,43 +256,37 @@ export default function RegisterPage() {
   const vettingNodes: VettingNode[] = [
     {
       id: 1,
-      label: 'Campus email',
-      step: 1,
-      passed: gate1Campus,
-      targetFieldId: 'signup-email',
+      label: 'Account',
+      passed: gate1Account,
+      targetFieldId: node1FocusId,
     },
     {
       id: 2,
       label: 'Academic ID',
-      step: 1,
       passed: gate2Standing,
       targetFieldId: node2FocusId,
     },
     {
       id: 3,
       label: '3+ Skills',
-      step: 2,
       passed: gate3Skills,
       targetFieldId: 'signup-custom-skill',
     },
     {
       id: 4,
       label: 'Work URL',
-      step: 2,
       passed: gate4CraftProof,
       targetFieldId: 'signup-github',
     },
     {
       id: 5,
       label: 'CV / LinkedIn',
-      step: 2,
       passed: gate5CvProof,
       targetFieldId: 'signup-linkedin',
     },
     {
       id: 6,
       label: 'Evidence & pledge',
-      step: 3,
       passed: gate6Commitment,
       targetFieldId: node6FocusId,
     },
@@ -210,7 +299,7 @@ export default function RegisterPage() {
       id: 'u-applicant-preview',
       name: name.trim() || 'Applicant Name',
       campusEmail: campusEmail.trim() || 'name@university.ac.id',
-      isCampusVerified: gate1Campus,
+      isCampusVerified: campusVerified,
       university: university.trim() || 'University',
       major: major.trim() || 'Department',
       semester,
@@ -242,7 +331,7 @@ export default function RegisterPage() {
     [
       name,
       campusEmail,
-      gate1Campus,
+      campusVerified,
       university,
       major,
       semester,
@@ -261,7 +350,7 @@ export default function RegisterPage() {
     ]
   );
 
-  const goToStep = (next: 1 | 2 | 3) => {
+  const goToStep = (next: NodeId) => {
     setFormError(null);
     setStep(next);
     requestAnimationFrame(() => {
@@ -271,7 +360,7 @@ export default function RegisterPage() {
 
   const focusNode = (node: VettingNode) => {
     setFormError(null);
-    setStep(node.step);
+    setStep(node.id);
     requestAnimationFrame(() => {
       document.getElementById(node.targetFieldId)?.focus();
     });
@@ -310,7 +399,7 @@ export default function RegisterPage() {
       setFormError(res.error);
       const firstIncomplete = vettingNodes.find((n) => !n.passed);
       if (firstIncomplete) {
-        setStep(firstIncomplete.step);
+        setStep(firstIncomplete.id);
         requestAnimationFrame(() => {
           document.getElementById(firstIncomplete.targetFieldId)?.focus();
         });
@@ -349,11 +438,10 @@ export default function RegisterPage() {
       >
         <ol className="flex min-w-[36rem] items-start justify-between sm:min-w-0">
           {vettingNodes.map((node, idx) => {
-            const isCurrentStep = step === node.step;
+            const isCurrentStep = step === node.id;
             const nextNode = vettingNodes[idx + 1];
             const lineDone = node.passed && Boolean(nextNode?.passed);
-            const lineActive =
-              !lineDone && (isCurrentStep || nextNode?.step === step);
+            const lineActive = !lineDone && isCurrentStep;
 
             return (
               <li
@@ -419,22 +507,16 @@ export default function RegisterPage() {
 
       {/* 2-Column Layout: Form Left, Sticky Live Credibility Preview Right */}
       <div className="grid gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-7">
+        <div className="lg:col-span-6">
           <form onSubmit={onSubmit} className="g-card space-y-5 p-6" noValidate>
-            {/* STEP 1 (Nodes 1–2): Academic Identity & Credentials */}
+            {/* Node 1: Account */}
             <section hidden={step !== 1} className="space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <h2
-                  ref={step === 1 ? stepHeadingRef : undefined}
-                  tabIndex={-1}
-                  className="text-base font-medium tracking-tight text-[var(--text)]"
-                >
-                  Academic identity
-                </h2>
-                <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
-                  Nodes 1–2
-                </span>
-              </div>
+              <StepHeader
+                step={1}
+                title="Account"
+                headingRef={stepHeadingRef}
+                active={step === 1}
+              />
 
               <div>
                 <label
@@ -470,20 +552,20 @@ export default function RegisterPage() {
                   </label>
                   <StatusChip
                     label={
-                      gate1Campus
+                      campusVerified
                         ? 'Verified domain'
                         : campusEmail.trim()
                           ? 'Requires .edu / .ac.id'
                           : '.edu / .ac.id only'
                     }
                     tone={
-                      gate1Campus
+                      campusVerified
                         ? 'ok'
                         : campusEmail.trim()
                           ? 'danger'
                           : 'neutral'
                     }
-                    icon={gate1Campus ? 'verified' : 'school'}
+                    icon={campusVerified ? 'verified' : 'school'}
                   />
                 </div>
                 <input
@@ -548,6 +630,23 @@ export default function RegisterPage() {
                   </button>
                 </div>
               </div>
+
+              <StepFooter
+                step={1}
+                onPrev={() => goToStep(1)}
+                onNext={() => goToStep(2)}
+                submitting={submitting}
+              />
+            </section>
+
+            {/* Node 2: Academic ID */}
+            <section hidden={step !== 2} className="space-y-4">
+              <StepHeader
+                step={2}
+                title="Academic ID"
+                headingRef={stepHeadingRef}
+                active={step === 2}
+              />
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
@@ -646,38 +745,22 @@ export default function RegisterPage() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-4">
-                <Link
-                  href="/login"
-                  className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text)]"
-                >
-                  Already vetted? Sign in
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => goToStep(2)}
-                  className="g-btn-primary px-4 py-2 text-xs"
-                >
-                  <span>Next: Work dossier</span>
-                  <MaterialIcon name="arrow_forward" size={16} />
-                </button>
-              </div>
+              <StepFooter
+                step={2}
+                onPrev={() => goToStep(1)}
+                onNext={() => goToStep(3)}
+                submitting={submitting}
+              />
             </section>
 
-            {/* STEP 2 (Nodes 3–5): Craft Track, Skills & Proof-of-Work URLs */}
-            <section hidden={step !== 2} className="space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <h2
-                  ref={step === 2 ? stepHeadingRef : undefined}
-                  tabIndex={-1}
-                  className="text-base font-medium tracking-tight text-[var(--text)]"
-                >
-                  Work dossier
-                </h2>
-                <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
-                  Nodes 3–5
-                </span>
-              </div>
+            {/* Node 3: Skills */}
+            <section hidden={step !== 3} className="space-y-4">
+              <StepHeader
+                step={3}
+                title="Skills"
+                headingRef={stepHeadingRef}
+                active={step === 3}
+              />
 
               <fieldset>
                 <legend className="text-xs font-medium text-[var(--text)]">
@@ -763,10 +846,27 @@ export default function RegisterPage() {
                 </div>
               </div>
 
-              <div className="space-y-3 border-t border-[var(--border-subtle)] pt-3.5">
+              <StepFooter
+                step={3}
+                onPrev={() => goToStep(2)}
+                onNext={() => goToStep(4)}
+                submitting={submitting}
+              />
+            </section>
+
+            {/* Node 4: Work URL */}
+            <section hidden={step !== 4} className="space-y-4">
+              <StepHeader
+                step={4}
+                title="Work URL"
+                headingRef={stepHeadingRef}
+                active={step === 4}
+              />
+
+              <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-[var(--text)]">
-                    Live craft artifacts (min 1 required) *
+                    Min 1 *
                   </span>
                   <StatusChip
                     label={gate4CraftProof ? 'Artifact ready' : 'Required'}
@@ -849,10 +949,27 @@ export default function RegisterPage() {
                 </div>
               </div>
 
-              <div className="space-y-3 border-t border-[var(--border-subtle)] pt-3.5">
+              <StepFooter
+                step={4}
+                onPrev={() => goToStep(3)}
+                onNext={() => goToStep(5)}
+                submitting={submitting}
+              />
+            </section>
+
+            {/* Node 5: CV / LinkedIn */}
+            <section hidden={step !== 5} className="space-y-4">
+              <StepHeader
+                step={5}
+                title="CV / LinkedIn"
+                headingRef={stepHeadingRef}
+                active={step === 5}
+              />
+
+              <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-[var(--text)]">
-                    Credential verification (min 1 required) *
+                    Min 1 *
                   </span>
                   <StatusChip
                     label={gate5CvProof ? 'CV / LinkedIn ready' : 'Required'}
@@ -911,40 +1028,22 @@ export default function RegisterPage() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-4">
-                <button
-                  type="button"
-                  onClick={() => goToStep(1)}
-                  className="g-btn-secondary px-4 py-1.5 text-xs"
-                >
-                  <MaterialIcon name="arrow_back" size={15} />
-                  <span>Previous</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => goToStep(3)}
-                  className="g-btn-primary px-4 py-1.5 text-xs"
-                >
-                  <span>Next: Evidence & pledge</span>
-                  <MaterialIcon name="arrow_forward" size={16} />
-                </button>
-              </div>
+              <StepFooter
+                step={5}
+                onPrev={() => goToStep(4)}
+                onNext={() => goToStep(6)}
+                submitting={submitting}
+              />
             </section>
 
-            {/* STEP 3 (Node 6): Shipped Evidence, Availability & Anti-Ghosting Pledge */}
-            <section hidden={step !== 3} className="space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <h2
-                  ref={step === 3 ? stepHeadingRef : undefined}
-                  tabIndex={-1}
-                  className="text-base font-medium tracking-tight text-[var(--text)]"
-                >
-                  Evidence & pledge
-                </h2>
-                <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
-                  Node 6
-                </span>
-              </div>
+            {/* Node 6: Shipped Evidence, Availability & Anti-Ghosting Pledge */}
+            <section hidden={step !== 6} className="space-y-4">
+              <StepHeader
+                step={6}
+                title="Evidence & pledge"
+                headingRef={stepHeadingRef}
+                active={step === 6}
+              />
 
               <div>
                 <div className="flex items-baseline justify-between gap-2">
@@ -1076,24 +1175,12 @@ export default function RegisterPage() {
                 </span>
               </label>
 
-              <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-4">
-                <button
-                  type="button"
-                  onClick={() => goToStep(2)}
-                  className="g-btn-secondary px-4 py-2 text-xs"
-                >
-                  <MaterialIcon name="arrow_back" size={15} />
-                  <span>Previous</span>
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="g-btn-primary px-5 py-2 text-sm"
-                >
-                  <MaterialIcon name="verified_user" size={16} />
-                  <span>Submit application</span>
-                </button>
-              </div>
+              <StepFooter
+                step={6}
+                onPrev={() => goToStep(5)}
+                onNext={() => goToStep(6)}
+                submitting={submitting}
+              />
             </section>
 
             {formError ? (
@@ -1109,7 +1196,7 @@ export default function RegisterPage() {
         </div>
 
         {/* Right Column: Sticky Live Credibility Preview Only */}
-        <aside className="lg:col-span-5">
+        <aside className="lg:col-span-6">
           <div className="space-y-2 lg:sticky lg:top-6">
             <div className="flex items-baseline justify-between px-1">
               <h2 className="text-sm font-medium text-[var(--text)]">
