@@ -1,26 +1,71 @@
 'use client';
 
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import React, {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useReadily } from '@/context/ReadilyContext';
-import { GOAL_CATEGORIES } from '@/lib/domain';
-import type { CompetitionTier, GoalCategory } from '@/types/readily';
+import { COLLABORATION_MODES, GOAL_CATEGORIES } from '@/lib/domain';
+import type { CollaborationMode, GoalCategory } from '@/types/readily';
 import { CompetitionCard } from '@/components/CompetitionCard';
 import { MaterialIcon } from '@/components/MaterialIcon';
 import { PodCard } from '@/components/PodCard';
 import { PodDetailModal } from '@/components/PodDetailModal';
 
 type LobbyView = 'competitions' | 'open' | 'history' | 'completed';
+type CompStatusFilter = 'ALL' | 'OPEN' | 'ENDED';
+type RoleFilter = 'ALL' | 'FRONTEND' | 'BACKEND' | 'DESIGN' | 'ML' | 'BUSINESS';
+type SortOption = 'CLOSING' | 'NEWEST';
 
-function LobbyViewSync({
-  onSync,
-}: {
-  onSync: (v: LobbyView, tier: CompetitionTier) => void;
-}) {
+const ROLE_FILTER_OPTIONS: readonly {
+  value: RoleFilter;
+  label: string;
+  keywords: readonly string[];
+}[] = [
+  { value: 'ALL', label: 'All roles', keywords: [] },
+  {
+    value: 'FRONTEND',
+    label: 'Frontend',
+    keywords: ['frontend', 'web', 'react', 'next', 'mobile', 'viz', 'client'],
+  },
+  {
+    value: 'BACKEND',
+    label: 'Backend',
+    keywords: ['backend', 'api', 'systems', 'iot', 'infra', 'server', 'geospatial', 'sync'],
+  },
+  {
+    value: 'DESIGN',
+    label: 'UI/UX',
+    keywords: ['ui', 'ux', 'design', 'figma', 'deck', 'product'],
+  },
+  {
+    value: 'ML',
+    label: 'ML / Data',
+    keywords: ['ml', 'ai', 'data', 'model', 'benchmark', 'quant', 'analytics'],
+  },
+  {
+    value: 'BUSINESS',
+    label: 'Business / Pitch',
+    keywords: ['pitch', 'business', 'strategy', 'finance', 'case', 'ops', 'analyst', 'modeler'],
+  },
+];
+
+function matchesRoleFilter(roleTitle: string, filter: RoleFilter): boolean {
+  if (filter === 'ALL') return true;
+  const entry = ROLE_FILTER_OPTIONS.find((opt) => opt.value === filter);
+  if (!entry) return true;
+  const lower = roleTitle.toLowerCase();
+  return entry.keywords.some((kw) => lower.includes(kw));
+}
+
+function LobbyViewSync({ onSync }: { onSync: (v: LobbyView) => void }) {
   const searchParams = useSearchParams();
   const rawView = searchParams?.get('view');
-  const rawTier = searchParams?.get('tier');
   useEffect(() => {
     const nextView: LobbyView =
       rawView === 'open' ||
@@ -28,10 +73,8 @@ function LobbyViewSync({
       rawView === 'completed'
         ? rawView
         : 'competitions';
-    const nextTier: CompetitionTier =
-      rawTier === 'community' ? 'COMMUNITY' : 'OFFICIAL';
-    onSync(nextView, nextTier);
-  }, [rawView, rawTier, onSync]);
+    onSync(nextView);
+  }, [rawView, onSync]);
   return null;
 }
 
@@ -42,39 +85,70 @@ const VIEW_HEADINGS: Record<LobbyView, string> = {
   completed: 'Completed Pods',
 };
 
+function FilterSelect({
+  ariaLabel,
+  value,
+  active,
+  onChange,
+  children,
+}: {
+  ariaLabel: string;
+  value: string;
+  active?: boolean;
+  onChange: (value: string) => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="relative inline-flex items-center">
+      <select
+        aria-label={ariaLabel}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={`cursor-pointer appearance-none rounded-full border py-1 pl-3 pr-7 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
+          active
+            ? 'border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent-tint-text)]'
+            : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
+        }`}
+      >
+        {children}
+      </select>
+      <span className="pointer-events-none absolute right-2 flex items-center text-[var(--text-muted)]">
+        <MaterialIcon name="expand_more" size={15} />
+      </span>
+    </div>
+  );
+}
+
 export default function CompetitionsLobbyPage() {
   const { state, viewerId, isAuthenticated, nowMs } = useReadily();
   const [view, setView] = useState<LobbyView>('competitions');
-  const [tier, setTier] = useState<CompetitionTier>('OFFICIAL');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<GoalCategory | 'ALL'>('ALL');
-  const [withOpenPodsOnly, setWithOpenPodsOnly] = useState(false);
+  const [modeFilter, setModeFilter] = useState<CollaborationMode | 'ALL'>('ALL');
+  const [compStatus, setCompStatus] = useState<CompStatusFilter>('ALL');
+  const [roleFilter, setRoleFilter] = useState<RoleFilter>('ALL');
+  const [sortBy, setSortBy] = useState<SortOption>('CLOSING');
   const [selectedPodId, setSelectedPodId] = useState<string | null>(null);
 
-  const officialCount = useMemo(
-    () => state.competitions.filter((c) => c.tier === 'OFFICIAL').length,
-    [state.competitions]
-  );
+  const handleSyncView = useCallback((nextView: LobbyView) => {
+    setView(nextView);
+  }, []);
 
-  const communityCount = useMemo(
-    () => state.competitions.filter((c) => c.tier === 'COMMUNITY').length,
-    [state.competitions]
-  );
-
-  const recruitingPodCount = useMemo(
-    () => state.pods.filter((p) => p.status === 'RECRUITING').length,
-    [state.pods]
-  );
+  const effectiveNowMs = nowMs ?? Date.now();
 
   const filteredCompetitions = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return state.competitions.filter((comp) => {
-      if (comp.tier !== tier) return false;
+    const list = state.competitions.filter((comp) => {
       if (category !== 'ALL' && comp.category !== category) return false;
+      if (modeFilter !== 'ALL' && comp.mode !== modeFilter) return false;
 
-      const compPods = state.pods.filter((p) => p.competitionId === comp.id);
-      const hasOpenPods = compPods.some((p) => p.status === 'RECRUITING');
-      if (withOpenPodsOnly && !hasOpenPods) return false;
+      if (compStatus !== 'ALL') {
+        const regMs = Date.parse(comp.registrationDeadlineISO);
+        const subMs = Date.parse(comp.submissionDeadlineISO);
+        const isOpenReg = effectiveNowMs <= regMs && effectiveNowMs <= subMs;
+        if (compStatus === 'OPEN' && !isOpenReg) return false;
+        if (compStatus === 'ENDED' && isOpenReg) return false;
+      }
 
       if (!q) return true;
       const haystack = [
@@ -89,19 +163,37 @@ export default function CompetitionsLobbyPage() {
         .toLowerCase();
       return haystack.includes(q);
     });
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'NEWEST') {
+        return Date.parse(b.createdAtISO) - Date.parse(a.createdAtISO);
+      }
+      const aReg = Date.parse(a.registrationDeadlineISO);
+      const bReg = Date.parse(b.registrationDeadlineISO);
+      const aEnded = aReg < effectiveNowMs;
+      const bEnded = bReg < effectiveNowMs;
+      if (aEnded !== bEnded) return aEnded ? 1 : -1;
+      return aEnded ? bReg - aReg : aReg - bReg;
+    });
   }, [
     state.competitions,
-    state.pods,
-    tier,
     category,
-    withOpenPodsOnly,
+    modeFilter,
+    compStatus,
     query,
+    sortBy,
+    effectiveNowMs,
   ]);
 
   const filteredPods = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return state.pods.filter((pod) => {
-      if (view === 'open' && pod.status !== 'RECRUITING') return false;
+    const list = state.pods.filter((pod) => {
+      if (
+        view === 'open' &&
+        (pod.competitionId !== null || pod.status !== 'RECRUITING')
+      ) {
+        return false;
+      }
       if (view === 'completed' && pod.status !== 'COMPLETED') return false;
       if (
         view === 'history' &&
@@ -112,9 +204,17 @@ export default function CompetitionsLobbyPage() {
         return false;
       }
       if (category !== 'ALL' && pod.goalCategory !== category) return false;
+      if (modeFilter !== 'ALL' && pod.mode !== modeFilter) return false;
+
+      const podSlots = state.slots.filter((s) => s.podId === pod.id);
+      if (view === 'open' && roleFilter !== 'ALL') {
+        const hasMatchingOpenSlot = podSlots.some(
+          (s) => s.status === 'OPEN' && matchesRoleFilter(s.roleTitle, roleFilter)
+        );
+        if (!hasMatchingOpenSlot) return false;
+      }
 
       if (!q) return true;
-      const podSlots = state.slots.filter((s) => s.podId === pod.id);
       const host = state.users.find((u) => u.id === pod.hostId);
 
       const haystack = [
@@ -132,97 +232,73 @@ export default function CompetitionsLobbyPage() {
 
       return haystack.includes(q);
     });
-  }, [state.pods, state.slots, state.users, view, query, category]);
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'NEWEST') {
+        return Date.parse(b.createdAtISO) - Date.parse(a.createdAtISO);
+      }
+      const aTarget =
+        a.status === 'RECRUITING' ? a.recruitExpiresISO : a.deadlineISO;
+      const bTarget =
+        b.status === 'RECRUITING' ? b.recruitExpiresISO : b.deadlineISO;
+      return Date.parse(aTarget) - Date.parse(bTarget);
+    });
+  }, [
+    state.pods,
+    state.slots,
+    state.users,
+    view,
+    query,
+    category,
+    modeFilter,
+    roleFilter,
+    sortBy,
+  ]);
+
+  const hasActiveFilters =
+    Boolean(query.trim()) ||
+    category !== 'ALL' ||
+    modeFilter !== 'ALL' ||
+    (view === 'competitions' && compStatus !== 'ALL') ||
+    (view === 'open' && roleFilter !== 'ALL');
 
   const clearFilters = () => {
     setQuery('');
     setCategory('ALL');
-    setWithOpenPodsOnly(false);
+    setModeFilter('ALL');
+    setCompStatus('ALL');
+    setRoleFilter('ALL');
   };
 
   return (
     <div className="space-y-5">
       <Suspense fallback={null}>
-        <LobbyViewSync
-          onSync={(nextView, nextTier) => {
-            setView(nextView);
-            setTier(nextTier);
-          }}
-        />
+        <LobbyViewSync onSync={handleSyncView} />
       </Suspense>
 
       {/* Main Content Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-baseline gap-3">
-          <h1
-            id="main-title"
-            tabIndex={-1}
-            className="text-2xl font-semibold tracking-tight text-[var(--text)]"
-          >
-            {VIEW_HEADINGS[view]}
-          </h1>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h1
+          id="main-title"
+          tabIndex={-1}
+          className="text-2xl font-semibold tracking-tight text-[var(--text)]"
+        >
+          {VIEW_HEADINGS[view]}
+        </h1>
 
-          {view === 'competitions' ? (
-            <span className="font-mono-tabular text-xs text-[var(--text-secondary)]">
-              {officialCount} official · {communityCount} community ·{' '}
-              {recruitingPodCount} open pods
-            </span>
-          ) : (
-            <span className="font-mono-tabular text-xs text-[var(--text-secondary)]">
-              {filteredPods.length}{' '}
-              {filteredPods.length === 1 ? 'pod' : 'pods'} ·{' '}
-              {recruitingPodCount} open
-            </span>
-          )}
-        </div>
-
-        {/* Tier Switcher on Competitions Directory (Official vs Community) */}
         {view === 'competitions' ? (
-          <div
-            role="tablist"
-            aria-label="Competition tier"
-            className="inline-flex rounded-full border border-[var(--border)] bg-[var(--surface)] p-1"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tier === 'OFFICIAL'}
-              onClick={() => setTier('OFFICIAL')}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-medium transition-colors ${
-                tier === 'OFFICIAL'
-                  ? 'bg-[var(--accent-tint)] text-[var(--accent-tint-text)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text)]'
-              }`}
-            >
-              <MaterialIcon name="verified" size={14} />
-              <span>Official</span>
-              <span className="font-mono-tabular opacity-80">
-                {officialCount}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tier === 'COMMUNITY'}
-              onClick={() => setTier('COMMUNITY')}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-medium transition-colors ${
-                tier === 'COMMUNITY'
-                  ? 'bg-[var(--accent-tint)] text-[var(--accent-tint-text)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text)]'
-              }`}
-            >
-              <MaterialIcon name="public" size={14} />
-              <span>Community</span>
-              <span className="font-mono-tabular opacity-80">
-                {communityCount}
-              </span>
-            </button>
-          </div>
-        ) : null}
+          <span className="font-mono-tabular text-xs text-[var(--text-secondary)]">
+            {filteredCompetitions.length}{' '}
+            {filteredCompetitions.length === 1 ? 'competition' : 'competitions'}
+          </span>
+        ) : (
+          <span className="font-mono-tabular text-xs text-[var(--text-secondary)]">
+            {filteredPods.length} {filteredPods.length === 1 ? 'pod' : 'pods'}
+          </span>
+        )}
       </div>
 
-      {/* Search & Category Filter Bar */}
+      {/* Search & Category / Attribute Filter Bar */}
       <search className="space-y-3">
         <form onSubmit={(e) => e.preventDefault()} className="relative">
           <label htmlFor="pod-search-input" className="visually-hidden">
@@ -259,39 +335,83 @@ export default function CompetitionsLobbyPage() {
           ) : null}
         </form>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(['ALL', ...GOAL_CATEGORIES] as const).map((cat) => {
-            const selected = category === cat;
-            const label = cat === 'ALL' ? 'All' : cat;
-            return (
-              <button
-                key={cat}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => setCategory(cat)}
-                className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                  selected
-                    ? 'border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent-tint-text)]'
-                    : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
-                }`}
-              >
-                {label}
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* Left: Category Pills */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(['ALL', ...GOAL_CATEGORIES] as const).map((cat) => {
+              const selected = category === cat;
+              const label = cat === 'ALL' ? 'All' : cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setCategory(cat)}
+                  className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                    selected
+                      ? 'border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent-tint-text)]'
+                      : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
 
-          {view === 'competitions' ? (
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors has-[:checked]:border-[var(--accent-border)] has-[:checked]:bg-[var(--accent-tint)] has-[:checked]:text-[var(--accent-tint-text)]">
-              <input
-                type="checkbox"
-                name="withOpenPodsOnly"
-                checked={withOpenPodsOnly}
-                onChange={(e) => setWithOpenPodsOnly(e.target.checked)}
-                className="h-3.5 w-3.5"
-              />
-              <span>With open pods</span>
-            </label>
-          ) : null}
+          {/* Right: Compact Dropdown Filters & Sort */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {view === 'open' ? (
+              <FilterSelect
+                ariaLabel="Filter by open role"
+                value={roleFilter}
+                active={roleFilter !== 'ALL'}
+                onChange={(v) => setRoleFilter(v as RoleFilter)}
+              >
+                {ROLE_FILTER_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </FilterSelect>
+            ) : null}
+
+            <FilterSelect
+              ariaLabel="Filter by mode"
+              value={modeFilter}
+              active={modeFilter !== 'ALL'}
+              onChange={(v) => setModeFilter(v as CollaborationMode | 'ALL')}
+            >
+              <option value="ALL">All modes</option>
+              {COLLABORATION_MODES.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </FilterSelect>
+
+            {view === 'competitions' ? (
+              <FilterSelect
+                ariaLabel="Filter by registration status"
+                value={compStatus}
+                active={compStatus !== 'ALL'}
+                onChange={(v) => setCompStatus(v as CompStatusFilter)}
+              >
+                <option value="ALL">All status</option>
+                <option value="OPEN">Open reg</option>
+                <option value="ENDED">Ended</option>
+              </FilterSelect>
+            ) : null}
+
+            <FilterSelect
+              ariaLabel="Sort results"
+              value={sortBy}
+              onChange={(v) => setSortBy(v as SortOption)}
+            >
+              <option value="CLOSING">Closing soon</option>
+              <option value="NEWEST">Newest</option>
+            </FilterSelect>
+          </div>
         </div>
       </search>
 
@@ -328,7 +448,7 @@ export default function CompetitionsLobbyPage() {
           </div>
         )
       ) : filteredPods.length > 0 ? (
-        <ul role="list" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <ul role="list" className="grid gap-5 md:grid-cols-2">
           {filteredPods.map((pod) => {
             const podSlots = state.slots.filter((s) => s.podId === pod.id);
             return (
@@ -351,7 +471,7 @@ export default function CompetitionsLobbyPage() {
       ) : (
         <div className="g-card flex items-center justify-between px-5 py-4 text-xs text-[var(--text-secondary)]">
           <span>No matching pods</span>
-          {query || category !== 'ALL' ? (
+          {hasActiveFilters ? (
             <button
               type="button"
               onClick={clearFilters}

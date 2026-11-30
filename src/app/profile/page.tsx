@@ -166,7 +166,7 @@ export default function ProfilePage() {
               Sign in
             </Link>
             <Link href="/register" className="g-btn-primary px-3.5 py-1 text-xs">
-              Apply
+              Registration
             </Link>
           </div>
         </div>

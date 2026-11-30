@@ -7,6 +7,7 @@ import type {
   DomainResult,
   GoalCategory,
   LoginInput,
+  OrganizerType,
   Pod,
   ReadilyState,
   RegisterApplicantInput,
@@ -27,11 +28,66 @@ export const COMPETITION_TIERS: readonly CompetitionTier[] = [
   'COMMUNITY',
 ];
 
+export const ORGANIZER_TYPES: readonly OrganizerType[] = [
+  'COMPANY',
+  'NONPROFIT',
+  'UNIVERSITY',
+];
+
+const CONSUMER_EMAIL_DOMAINS = new Set([
+  'gmail.com',
+  'googlemail.com',
+  'yahoo.com',
+  'yahoo.co.id',
+  'ymail.com',
+  'hotmail.com',
+  'outlook.com',
+  'live.com',
+  'icloud.com',
+  'me.com',
+  'proton.me',
+  'protonmail.com',
+  'aol.com',
+  'mail.com',
+  'yandex.com',
+  'gmx.com',
+]);
+
+export function isValidOrganizerEmail(email: string): boolean {
+  const trimmed = email.trim().toLowerCase();
+  const atIdx = trimmed.indexOf('@');
+  if (atIdx < 1 || atIdx !== trimmed.lastIndexOf('@')) return false;
+  const local = trimmed.slice(0, atIdx);
+  const domain = trimmed.slice(atIdx + 1);
+  if (!local || !domain || !domain.includes('.') || domain.length < 4) {
+    return false;
+  }
+  if (/[^a-z0-9.-]/.test(domain) || domain.startsWith('.') || domain.endsWith('.')) {
+    return false;
+  }
+  return !CONSUMER_EMAIL_DOMAINS.has(domain);
+}
+
+export function extractDomainHost(raw: string): string {
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed) return '';
+  if (trimmed.includes('@')) {
+    return trimmed.split('@')[1]?.replace(/^www\./, '') ?? '';
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.hostname.toLowerCase().replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+}
+
 export const GOAL_CATEGORIES: readonly GoalCategory[] = [
   'Hackathon',
   'Case Competition',
   'Datathon',
   'Design & Pitch',
+  'Other',
 ];
 
 export const COLLABORATION_MODES: readonly CollaborationMode[] = [
@@ -226,15 +282,8 @@ export function createCompetition(
   input: CreateCompetitionInput,
   nowISO: string = new Date().toISOString()
 ): DomainResult<{ competitionId: string }> {
-  const creator = state.users.find((u) => u.id === input.createdByUserId);
-  if (!creator) return { ok: false, error: 'Account not found.' };
-
-  const title = input.title.trim();
-  if (title.length < 4 || title.length > 80) {
-    return {
-      ok: false,
-      error: 'Enter a competition title between 4 and 80 characters.',
-    };
+  if (!ORGANIZER_TYPES.includes(input.organizerType)) {
+    return { ok: false, error: 'Select a valid organizer type.' };
   }
 
   const organizerName = input.organizerName.trim();
@@ -245,7 +294,46 @@ export function createCompetition(
     };
   }
 
-  if (!COMPETITION_TIERS.includes(input.tier)) {
+  const contactName = input.contactName.trim();
+  if (contactName.length < 2 || contactName.length > 60) {
+    return {
+      ok: false,
+      error: 'Enter a representative name between 2 and 60 characters.',
+    };
+  }
+
+  const contactEmail = input.contactEmail.trim().toLowerCase();
+  if (!isValidOrganizerEmail(contactEmail)) {
+    return {
+      ok: false,
+      error: 'Use an official organization or institutional email domain.',
+    };
+  }
+
+  if (!isValidProfileProofUrl(input.verificationProofUrl)) {
+    return {
+      ok: false,
+      error: 'Provide a public https:// announcement or organization proof URL.',
+    };
+  }
+
+  if (!input.acceptedDeclaration) {
+    return {
+      ok: false,
+      error: 'Confirm organizer representation before publishing.',
+    };
+  }
+
+  const title = input.title.trim();
+  if (title.length < 4 || title.length > 80) {
+    return {
+      ok: false,
+      error: 'Enter a competition title between 4 and 80 characters.',
+    };
+  }
+
+  const tier = input.tier ?? 'OFFICIAL';
+  if (!COMPETITION_TIERS.includes(tier)) {
     return { ok: false, error: 'Select a valid listing tier.' };
   }
 
@@ -322,7 +410,11 @@ export function createCompetition(
     id: competitionId,
     title,
     organizerName,
-    tier: input.tier,
+    organizerType: input.organizerType,
+    contactName,
+    contactEmail,
+    verificationProofUrl: input.verificationProofUrl.trim(),
+    tier,
     category: input.category,
     summary,
     mode: input.mode,
@@ -334,7 +426,7 @@ export function createCompetition(
     officialUrl: input.officialUrl.trim(),
     flyerImageUrl,
     flyerVariant: variant,
-    createdByUserId: input.createdByUserId,
+    createdByUserId: input.createdByUserId ?? null,
     createdAtISO: nowISO,
   };
 
@@ -441,7 +533,7 @@ export function createPod(
   const podId = makeId('pod');
   const newPod: Pod = {
     id: podId,
-    competitionId: linkedComp ? linkedComp.id : state.competitions[0]?.id ?? 'comp-community',
+    competitionId: linkedComp ? linkedComp.id : null,
     title,
     goalSummary,
     goalCategory: effectiveCategory,
@@ -1235,10 +1327,27 @@ export function registerApplicant(
     return { ok: false, error: 'An account with this campus email already exists.' };
   }
 
+  if (input.emailOtpVerified === false) {
+    return {
+      ok: false,
+      error: 'Verify your institutional email OTP code first.',
+    };
+  }
+
   if (!isStrongPassword(input.password)) {
     return {
       ok: false,
       error: 'Password must be 8+ characters with at least one letter and number.',
+    };
+  }
+
+  if (
+    input.confirmPassword !== undefined &&
+    input.confirmPassword !== input.password
+  ) {
+    return {
+      ok: false,
+      error: 'Passwords do not match.',
     };
   }
 
@@ -1257,20 +1366,11 @@ export function registerApplicant(
     return { ok: false, error: 'Semester must be between 1 and 14.' };
   }
 
-  const primaryRole = input.primaryRole.trim();
-  if (primaryRole.length < 3) {
-    return { ok: false, error: 'Select or enter your primary craft role.' };
-  }
+  const primaryRole = input.primaryRole?.trim() || 'Student Builder';
 
   const uniqueSkills = Array.from(
-    new Set(input.skills.map((s) => s.trim()).filter(Boolean))
+    new Set((input.skills ?? []).map((s) => s.trim()).filter(Boolean))
   ).slice(0, 10);
-  if (uniqueSkills.length < MIN_APPLICANT_SKILLS) {
-    return {
-      ok: false,
-      error: `List at least ${MIN_APPLICANT_SKILLS} verifiable technical or domain skills.`,
-    };
-  }
 
   const cleanedLinks: StudentLinks = {};
   const linkKeys: (keyof StudentLinks)[] = [
@@ -1282,7 +1382,7 @@ export function registerApplicant(
     'resume',
   ];
   for (const key of linkKeys) {
-    const raw = input.links[key]?.trim();
+    const raw = input.links?.[key]?.trim();
     if (!raw) continue;
     if (!isValidProfileProofUrl(raw)) {
       return {
@@ -1293,56 +1393,17 @@ export function registerApplicant(
     cleanedLinks[key] = raw;
   }
 
-  const hasCraftProof = Boolean(
-    cleanedLinks.github ||
-      cleanedLinks.figma ||
-      cleanedLinks.behance ||
-      cleanedLinks.portfolio
-  );
-  if (!hasCraftProof) {
+  const rawShipped = input.shippedSummary?.trim() ?? '';
+  if (rawShipped.length > MAX_SHIPPED_SUMMARY) {
     return {
       ok: false,
-      error: 'Attach at least one live work proof URL (GitHub, Figma, Behance, or Portfolio).',
+      error: `Shipped work summary must be ${MAX_SHIPPED_SUMMARY} characters or fewer.`,
     };
   }
+  const shippedSummary = rawShipped || undefined;
 
-  const hasCvOrLinkedin = Boolean(cleanedLinks.linkedin || cleanedLinks.resume);
-  if (!hasCvOrLinkedin) {
-    return {
-      ok: false,
-      error: 'Attach your LinkedIn profile or CV/Resume URL for vetting.',
-    };
-  }
-
-  const shippedSummary = input.shippedSummary.trim();
-  if (
-    shippedSummary.length < MIN_SHIPPED_SUMMARY ||
-    shippedSummary.length > MAX_SHIPPED_SUMMARY
-  ) {
-    return {
-      ok: false,
-      error: `Shipped work summary must be ${MIN_SHIPPED_SUMMARY}–${MAX_SHIPPED_SUMMARY} characters.`,
-    };
-  }
-
-  const weeklyHours = input.weeklyHours.trim();
-  const contactHandle = input.contactHandle.trim();
-  if (!weeklyHours) {
-    return { ok: false, error: 'Select your weekly availability commitment.' };
-  }
-  if (contactHandle.length < 5) {
-    return {
-      ok: false,
-      error: 'Provide a direct contact handle (unlocked only to launched teammates).',
-    };
-  }
-
-  if (!input.acceptedPledge) {
-    return {
-      ok: false,
-      error: 'Confirm the Reliability Ledger & Anti-Ghosting commitment.',
-    };
-  }
+  const weeklyHours = input.weeklyHours?.trim() ?? '';
+  const contactHandle = input.contactHandle?.trim() ?? '';
 
   const userId = makeId('u');
   const newUser: UserProfile = {

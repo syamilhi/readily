@@ -25,11 +25,21 @@ function isValidStoredState(candidate: unknown): candidate is ReadilyState {
   ) {
     return false;
   }
+  const allOfficialComps = obj.competitions.every(
+    (comp) =>
+      Boolean(comp) &&
+      typeof comp === 'object' &&
+      (comp as { tier?: unknown }).tier === 'OFFICIAL'
+  );
+  if (!allOfficialComps) return false;
+
   return obj.pods.every(
     (pod) =>
       Boolean(pod) &&
       typeof pod === 'object' &&
-      typeof (pod as { competitionId?: unknown }).competitionId === 'string' &&
+      ((pod as { competitionId?: unknown }).competitionId === null ||
+        typeof (pod as { competitionId?: unknown }).competitionId ===
+          'string') &&
       GOAL_CATEGORIES.includes(
         (pod as { goalCategory?: GoalCategory }).goalCategory as GoalCategory
       )

@@ -100,7 +100,7 @@ export function PodCard({
         : 'View details';
 
   return (
-    <article className="g-card flex flex-col justify-between p-4 sm:p-5 transition-colors hover:border-[var(--border-strong)]">
+    <article className="g-card flex flex-col justify-between p-5 sm:p-6 transition-colors hover:border-[var(--border-strong)]">
       <div>
         {/* Card Header: Status + Category + Countdown */}
         <div className="flex items-center justify-between gap-2">
@@ -124,17 +124,28 @@ export function PodCard({
         </div>
 
         {pod.eventTag && pod.eventTag !== pod.goalCategory ? (
-          <Link
-            href={`/competitions/${pod.competitionId}`}
-            className="mt-2.5 inline-flex max-w-full items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent)] hover:underline"
-          >
-            <MaterialIcon
-              name="emoji_events"
-              size={14}
-              className="text-[var(--text-muted)]"
-            />
-            <span className="truncate">{pod.eventTag}</span>
-          </Link>
+          pod.competitionId ? (
+            <Link
+              href={`/competitions/${pod.competitionId}`}
+              className="mt-2.5 inline-flex max-w-full items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent)] hover:underline"
+            >
+              <MaterialIcon
+                name="emoji_events"
+                size={14}
+                className="text-[var(--text-muted)]"
+              />
+              <span className="truncate">{pod.eventTag}</span>
+            </Link>
+          ) : (
+            <div className="mt-2.5 inline-flex max-w-full items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)]">
+              <MaterialIcon
+                name="emoji_events"
+                size={14}
+                className="text-[var(--text-muted)]"
+              />
+              <span className="truncate">{pod.eventTag}</span>
+            </div>
+          )
         ) : null}
 
         {/* Pod Title */}
@@ -184,7 +195,7 @@ export function PodCard({
         {/* Avatar-Based Horizontal Role Slots */}
         <ul
           role="list"
-          className="mt-4 flex items-end gap-3 overflow-x-auto pt-1 pb-1"
+          className="mt-4 flex items-end gap-4 overflow-x-auto pt-1 pb-1"
         >
           {slots.map((slot) => {
             const member = slot.lockedUserId
@@ -195,7 +206,7 @@ export function PodCard({
               return (
                 <li
                   key={slot.id}
-                  className="flex w-16 shrink-0 flex-col items-center text-center"
+                  className="flex w-20 shrink-0 flex-col items-center text-center"
                 >
                   <UserAvatar user={member} size="lg" ring="host" />
                   <span
@@ -212,7 +223,7 @@ export function PodCard({
               return (
                 <li
                   key={slot.id}
-                  className="flex w-14 shrink-0 flex-col items-center text-center"
+                  className="flex w-16 shrink-0 flex-col items-center text-center"
                 >
                   <UserAvatar user={member} size="md" />
                   <span className="mt-1.5 w-full truncate text-[11px] text-[var(--text-secondary)]">
@@ -225,7 +236,7 @@ export function PodCard({
             return (
               <li
                 key={slot.id}
-                className="flex w-14 shrink-0 flex-col items-center text-center"
+                className="flex w-16 shrink-0 flex-col items-center text-center"
               >
                 {onSelect ? (
                   <button
@@ -255,7 +266,7 @@ export function PodCard({
       </div>
 
       {/* Card Footer */}
-      <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
+      <div className="mt-5 flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-3.5">
         <span className="font-mono-tabular truncate text-xs text-[var(--text-secondary)]">
           {lockedCount}/{slots.length} Locked · Due{' '}
           {formatShortDate(pod.deadlineISO)}

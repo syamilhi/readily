@@ -191,7 +191,7 @@ export function ReadilyProvider({
   const handleRegister = useCallback(
     (input: RegisterApplicantInput) => {
       const res = registerApplicant(state, input);
-      return commitResult(res, 'Application verified · Welcome');
+      return commitResult(res, 'Registration verified · Welcome');
     },
     [state, commitResult]
   );
@@ -209,14 +209,13 @@ export function ReadilyProvider({
 
   const handleCreateCompetition = useCallback(
     (input: Omit<CreateCompetitionInput, 'createdByUserId'>) => {
-      if (!isAuthenticated) return requireAuth<{ competitionId: string }>();
       const res = createCompetition(state, {
         ...input,
-        createdByUserId: currentUser.id,
+        createdByUserId: isAuthenticated ? currentUser.id : null,
       });
       return commitResult(res, 'Competition published');
     },
-    [isAuthenticated, requireAuth, state, currentUser.id, commitResult]
+    [isAuthenticated, state, currentUser.id, commitResult]
   );
 
   const handleCreatePod = useCallback(

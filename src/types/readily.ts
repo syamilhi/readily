@@ -2,7 +2,8 @@ export type GoalCategory =
   | 'Hackathon'
   | 'Case Competition'
   | 'Datathon'
-  | 'Design & Pitch';
+  | 'Design & Pitch'
+  | 'Other';
 
 export type CollaborationMode = 'Remote' | 'Hybrid' | 'On-Campus';
 
@@ -64,10 +65,16 @@ export interface UserProfile {
 
 export type CompetitionTier = 'OFFICIAL' | 'COMMUNITY';
 
+export type OrganizerType = 'COMPANY' | 'NONPROFIT' | 'UNIVERSITY';
+
 export interface Competition {
   id: string;
   title: string;
   organizerName: string;
+  organizerType?: OrganizerType;
+  contactName?: string;
+  contactEmail?: string;
+  verificationProofUrl?: string;
   tier: CompetitionTier;
   category: GoalCategory;
   summary: string;
@@ -80,13 +87,13 @@ export interface Competition {
   officialUrl: string;
   flyerImageUrl?: string;
   flyerVariant: 1 | 2 | 3 | 4 | 5;
-  createdByUserId: string;
+  createdByUserId: string | null;
   createdAtISO: string;
 }
 
 export interface Pod {
   id: string;
-  competitionId: string;
+  competitionId: string | null;
   title: string;
   goalSummary: string;
   goalCategory: GoalCategory;
@@ -149,10 +156,15 @@ export interface ReadilyState {
 }
 
 export interface CreateCompetitionInput {
-  createdByUserId: string;
+  createdByUserId?: string | null;
   title: string;
   organizerName: string;
-  tier: CompetitionTier;
+  organizerType: OrganizerType;
+  contactName: string;
+  contactEmail: string;
+  verificationProofUrl: string;
+  acceptedDeclaration: boolean;
+  tier?: CompetitionTier;
   category: GoalCategory;
   summary: string;
   mode: CollaborationMode;
@@ -171,7 +183,7 @@ export interface OpenSlotDraft {
 }
 
 export interface CreatePodInput {
-  competitionId?: string;
+  competitionId?: string | null;
   hostId: string;
   hostRoleTitle: string;
   hostProofLabel: string;
@@ -229,19 +241,21 @@ export interface UpdateProfileInput {
 export interface RegisterApplicantInput {
   name: string;
   campusEmail: string;
+  emailOtpVerified?: boolean;
   password: string;
+  confirmPassword?: string;
   university: string;
   major: string;
   semester: number;
   studentId: string;
-  primaryRole: string;
-  skills: string[];
-  links: StudentLinks;
-  shippedSummary: string;
-  weeklyHours: string;
-  preferredMode: CollaborationMode;
-  contactHandle: string;
-  acceptedPledge: boolean;
+  primaryRole?: string;
+  skills?: string[];
+  links?: StudentLinks;
+  shippedSummary?: string;
+  weeklyHours?: string;
+  preferredMode?: CollaborationMode;
+  contactHandle?: string;
+  acceptedPledge?: boolean;
 }
 
 export interface LoginInput {

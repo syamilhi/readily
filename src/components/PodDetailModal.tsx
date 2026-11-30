@@ -327,18 +327,29 @@ export function PodDetailModal({ podId, onClose }: PodDetailModalProps) {
               {/* Left Column: Event, Description, Eligibility & Readiness Roadmap */}
               <div className="space-y-5 md:col-span-7 md:border-r md:border-[var(--border-subtle)] md:pr-6">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <Link
-                    href={`/competitions/${pod.competitionId}`}
-                    onClick={() => void closeDialogSmoothly(dialogRef.current)}
-                    className="inline-flex items-center gap-1.5 font-medium text-[var(--text)] hover:text-[var(--accent)] hover:underline"
-                  >
-                    <MaterialIcon
-                      name="emoji_events"
-                      size={15}
-                      className="text-[var(--text-secondary)]"
-                    />
-                    <span>{pod.eventTag}</span>
-                  </Link>
+                  {pod.competitionId ? (
+                    <Link
+                      href={`/competitions/${pod.competitionId}`}
+                      onClick={() => void closeDialogSmoothly(dialogRef.current)}
+                      className="inline-flex items-center gap-1.5 font-medium text-[var(--text)] hover:text-[var(--accent)] hover:underline"
+                    >
+                      <MaterialIcon
+                        name="emoji_events"
+                        size={15}
+                        className="text-[var(--text-secondary)]"
+                      />
+                      <span>{pod.eventTag}</span>
+                    </Link>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text)]">
+                      <MaterialIcon
+                        name="emoji_events"
+                        size={15}
+                        className="text-[var(--text-secondary)]"
+                      />
+                      <span>{pod.eventTag}</span>
+                    </span>
+                  )}
                   <span className="text-[var(--text-muted)]">·</span>
                   {countdown ? (
                     <span

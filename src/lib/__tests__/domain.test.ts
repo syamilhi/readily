@@ -12,6 +12,7 @@ import {
   createPod,
   isCampusEmail,
   isValidHttpsUrl,
+  isValidOrganizerEmail,
   isValidProfileProofUrl,
   reconcileExpirations,
   registerApplicant,
@@ -48,95 +49,102 @@ describe('Readily Domain Engine', () => {
     assert.equal(computeReliabilityScore(0, 2), 0);
   });
 
-  it('creates Official and Community competitions and enforces team-size bounds on linked pods', () => {
+  it('enforces organizer credibility gates without requiring student login and bounds linked pods', () => {
     const seed = createSeedState(FIXED_NOW);
 
-    // Rejects non-https officialUrl
-    const badUrl = createCompetition(
-      seed,
-      {
-        title: 'ASEAN Robotics Sprint 2026',
-        organizerName: 'ASEAN Robotics Council',
-        tier: 'OFFICIAL',
-        category: 'Hackathon',
-        summary: 'Build autonomous navigation stacks for campus micro-rovers.',
-        scopeLabel: 'Regional · ASEAN',
-        mode: 'Hybrid',
-        minTeamSize: 2,
-        maxTeamSize: 4,
-        registrationDeadlineISO: '2026-12-08T23:59:59.000Z',
-        submissionDeadlineISO: '2026-12-22T23:59:59.000Z',
-        officialUrl: 'http://robotics.example.org',
-        createdByUserId: 'u-nadia',
-      },
-      FIXED_ISO
+    assert.equal(isValidOrganizerEmail('programs@gdg.dev'), true);
+    assert.equal(isValidOrganizerEmail('events@acme.com'), true);
+    assert.equal(isValidOrganizerEmail('bem@std.stei.itb.ac.id'), true);
+    assert.equal(isValidOrganizerEmail('random@gmail.com'), false);
+    assert.equal(isValidOrganizerEmail('host@yahoo.com'), false);
+
+    const baseComp = {
+      title: 'ASEAN Robotics Sprint 2026',
+      organizerName: 'ASEAN Robotics Council',
+      organizerType: 'NONPROFIT' as const,
+      contactName: 'Rina Kusuma · Program Lead',
+      contactEmail: 'programs@robotics.org',
+      verificationProofUrl: 'https://linkedin.com/company/asean-robotics',
+      acceptedDeclaration: true,
+      tier: 'OFFICIAL' as const,
+      category: 'Hackathon' as const,
+      summary: 'Build autonomous navigation stacks for campus micro-rovers.',
+      scopeLabel: 'Regional · ASEAN',
+      mode: 'Hybrid' as const,
+      minTeamSize: 2,
+      maxTeamSize: 3,
+      registrationDeadlineISO: '2026-12-08T23:59:59.000Z',
+      submissionDeadlineISO: '2026-12-22T23:59:59.000Z',
+      officialUrl: 'https://robotics.example.org',
+      createdByUserId: null,
+    };
+
+    // Rejects consumer webmail
+    assert.equal(
+      createCompetition(
+        seed,
+        { ...baseComp, contactEmail: 'organizer@gmail.com' },
+        FIXED_ISO
+      ).ok,
+      false
     );
-    assert.equal(badUrl.ok, false);
+
+    // Rejects bare-root proof URL
+    assert.equal(
+      createCompetition(
+        seed,
+        { ...baseComp, verificationProofUrl: 'https://linkedin.com/' },
+        FIXED_ISO
+      ).ok,
+      false
+    );
+
+    // Rejects unchecked organizer representation pledge
+    assert.equal(
+      createCompetition(
+        seed,
+        { ...baseComp, acceptedDeclaration: false },
+        FIXED_ISO
+      ).ok,
+      false
+    );
+
+    // Rejects non-https officialUrl
+    assert.equal(
+      createCompetition(
+        seed,
+        { ...baseComp, officialUrl: 'http://robotics.example.org' },
+        FIXED_ISO
+      ).ok,
+      false
+    );
 
     // Rejects minTeamSize > maxTeamSize
-    const badSizes = createCompetition(
-      seed,
-      {
-        title: 'ASEAN Robotics Sprint 2026',
-        organizerName: 'ASEAN Robotics Council',
-        tier: 'OFFICIAL',
-        category: 'Hackathon',
-        summary: 'Build autonomous navigation stacks for campus micro-rovers.',
-        scopeLabel: 'Regional · ASEAN',
-        mode: 'Hybrid',
-        minTeamSize: 5,
-        maxTeamSize: 3,
-        registrationDeadlineISO: '2026-12-08T23:59:59.000Z',
-        submissionDeadlineISO: '2026-12-22T23:59:59.000Z',
-        officialUrl: 'https://robotics.example.org',
-        createdByUserId: 'u-nadia',
-      },
-      FIXED_ISO
+    assert.equal(
+      createCompetition(
+        seed,
+        { ...baseComp, minTeamSize: 5, maxTeamSize: 3 },
+        FIXED_ISO
+      ).ok,
+      false
     );
-    assert.equal(badSizes.ok, false);
 
     // Rejects submission deadline before registration deadline
-    const badDates = createCompetition(
-      seed,
-      {
-        title: 'ASEAN Robotics Sprint 2026',
-        organizerName: 'ASEAN Robotics Council',
-        tier: 'COMMUNITY',
-        category: 'Datathon',
-        summary: 'Build autonomous navigation stacks for campus micro-rovers.',
-        scopeLabel: 'Regional · ASEAN',
-        mode: 'Remote',
-        minTeamSize: 2,
-        maxTeamSize: 4,
-        registrationDeadlineISO: '2026-12-25T23:59:59.000Z',
-        submissionDeadlineISO: '2026-12-10T23:59:59.000Z',
-        officialUrl: 'https://robotics.example.org',
-        createdByUserId: 'u-nadia',
-      },
-      FIXED_ISO
+    assert.equal(
+      createCompetition(
+        seed,
+        {
+          ...baseComp,
+          registrationDeadlineISO: '2026-12-25T23:59:59.000Z',
+          submissionDeadlineISO: '2026-12-10T23:59:59.000Z',
+        },
+        FIXED_ISO
+      ).ok,
+      false
     );
-    assert.equal(badDates.ok, false);
 
-    // Valid OFFICIAL competition succeeds
-    const validComp = createCompetition(
-      seed,
-      {
-        title: 'ASEAN Robotics Sprint 2026',
-        organizerName: 'ASEAN Robotics Council',
-        tier: 'OFFICIAL',
-        category: 'Hackathon',
-        summary: 'Build autonomous navigation stacks for campus micro-rovers.',
-        scopeLabel: 'Regional · ASEAN',
-        mode: 'Hybrid',
-        minTeamSize: 2,
-        maxTeamSize: 3,
-        registrationDeadlineISO: '2026-12-08T23:59:59.000Z',
-        submissionDeadlineISO: '2026-12-22T23:59:59.000Z',
-        officialUrl: 'https://robotics.example.org',
-        createdByUserId: 'u-nadia',
-      },
-      FIXED_ISO
-    );
+    // Valid external org competition succeeds with createdByUserId: null (no student login needed)
+    const validComp = createCompetition(seed, baseComp, FIXED_ISO);
     assert.equal(validComp.ok, true);
     if (!validComp.ok) return;
 
@@ -145,6 +153,7 @@ describe('Readily Domain Engine', () => {
     );
     assert.ok(addedComp);
     assert.equal(addedComp.tier, 'OFFICIAL');
+    assert.equal(addedComp.createdByUserId, null);
     assert.equal(addedComp.maxTeamSize, 3);
 
     // Rejects pod exceeding competition maxTeamSize (4 slots > maxTeamSize 3)
@@ -233,6 +242,38 @@ describe('Readily Domain Engine', () => {
     assert.equal(newPod.status, 'RECRUITING');
     assert.equal(newPod.competitionId, 'comp-gdg');
     assert.equal(newPod.eventTag, 'GDG Hackfest 2026');
+
+    // Unlisted community pod (competitionId: null) lives in Open Pods
+    const communityPod = createPod(
+      seed,
+      {
+        competitionId: null,
+        hostId: 'u-nadia',
+        hostRoleTitle: 'Backend Lead',
+        hostProofLabel: 'GitHub Repo',
+        title: 'Local Campus Mobility Sprint',
+        goalSummary: 'Shipping a real-time campus shuttle ETA map for weekend buildathon.',
+        goalCategory: 'Hackathon',
+        eventTag: 'Campus Mobility Weekend',
+        mode: 'On-Campus',
+        commitment: '10 hrs/wk',
+        recruitWindowDays: 7,
+        deadlineISO: '2026-12-20T00:00:00.000Z',
+        handoffLink: 'https://discord.gg/campus-mobility',
+        openSlots: [
+          { roleTitle: 'UI/UX Designer', requiredProofLabel: 'Figma URL' },
+        ],
+      },
+      FIXED_ISO
+    );
+    assert.equal(communityPod.ok, true);
+    if (communityPod.ok) {
+      const unlisted = communityPod.state.pods.find(
+        (p) => p.id === communityPod.data.podId
+      );
+      assert.equal(unlisted?.competitionId, null);
+      assert.equal(unlisted?.eventTag, 'Campus Mobility Weekend');
+    }
 
     const podSlots = created.state.slots.filter((s) => s.podId === newPod.id);
     assert.equal(podSlots.length, 3);
@@ -614,7 +655,9 @@ describe('Readily Domain Engine', () => {
     const baseApplication = {
       name: 'Farhan Pradipta',
       campusEmail: 'farhan.pradipta@cs.ui.ac.id',
+      emailOtpVerified: true,
       password: 'Password99',
+      confirmPassword: 'Password99',
       university: 'Universitas Indonesia',
       major: 'Computer Science',
       semester: 6,
@@ -633,11 +676,25 @@ describe('Readily Domain Engine', () => {
       acceptedPledge: true,
     };
 
-    // Gate 1: Rejects non-campus consumer email
+    // Gate 1: Rejects non-campus consumer email, unverified OTP, weak or mismatched password
     assert.equal(
       registerApplicant(seed, {
         ...baseApplication,
         campusEmail: 'farhan@gmail.com',
+      }).ok,
+      false
+    );
+    assert.equal(
+      registerApplicant(seed, {
+        ...baseApplication,
+        emailOtpVerified: false,
+      }).ok,
+      false
+    );
+    assert.equal(
+      registerApplicant(seed, {
+        ...baseApplication,
+        confirmPassword: 'DifferentPassword99',
       }).ok,
       false
     );
@@ -658,16 +715,21 @@ describe('Readily Domain Engine', () => {
       false
     );
 
-    // Gate 3: Rejects fewer than 3 skills
-    assert.equal(
-      registerApplicant(seed, {
-        ...baseApplication,
-        skills: ['Go', 'SQL'],
-      }).ok,
-      false
-    );
+    // Only Nodes 1 & 2 required — Nodes 3, 4, 5, and 6 (skills, links, evidence, pledge) are optional
+    const minimalRegistered = registerApplicant(seed, {
+      name: 'Farhan Pradipta',
+      campusEmail: 'farhan.minimal@cs.ui.ac.id',
+      emailOtpVerified: true,
+      password: 'Password99',
+      confirmPassword: 'Password99',
+      university: 'Universitas Indonesia',
+      major: 'Computer Science',
+      semester: 6,
+      studentId: '2106750112',
+    });
+    assert.equal(minimalRegistered.ok, true);
 
-    // Gate 4: Rejects missing or bare-domain craft proof URL
+    // Rejects malformed bare-domain URL if supplied on optional Node 4/5
     assert.equal(
       registerApplicant(seed, {
         ...baseApplication,
@@ -675,33 +737,6 @@ describe('Readily Domain Engine', () => {
           github: 'https://github.com/',
           linkedin: 'https://linkedin.com/in/farhanpradipta',
         },
-      }).ok,
-      false
-    );
-
-    // Gate 5: Rejects missing LinkedIn / CV URL
-    assert.equal(
-      registerApplicant(seed, {
-        ...baseApplication,
-        links: {
-          github: 'https://github.com/farhanpradipta',
-        },
-      }).ok,
-      false
-    );
-
-    // Gate 6: Rejects short shipped summary or unchecked anti-ghosting pledge
-    assert.equal(
-      registerApplicant(seed, {
-        ...baseApplication,
-        shippedSummary: 'Too brief',
-      }).ok,
-      false
-    );
-    assert.equal(
-      registerApplicant(seed, {
-        ...baseApplication,
-        acceptedPledge: false,
       }).ok,
       false
     );

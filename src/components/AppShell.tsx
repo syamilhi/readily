@@ -11,9 +11,12 @@ import { TopLayerToast } from './TopLayerToast';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const isAuthPage = pathname === '/login' || pathname === '/register';
+  const isFocusedPage =
+    pathname === '/login' ||
+    pathname === '/register' ||
+    pathname === '/post-competition';
 
-  if (isAuthPage) {
+  if (isFocusedPage) {
     return (
       <div className="flex min-h-screen flex-col">
         <a href="#main-title" className="skip-link visually-hidden">
@@ -39,12 +42,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               >
                 Competitions
               </Link>
-              {pathname === '/login' ? (
+              {pathname === '/post-competition' ? (
+                <Link
+                  href="/?view=open"
+                  className="rounded-full px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
+                >
+                  Open Pods
+                </Link>
+              ) : pathname === '/login' ? (
                 <Link
                   href="/register"
                   className="g-btn-primary px-4 py-1.5 text-xs"
                 >
-                  <span>Apply for access</span>
+                  <span>Registration</span>
                 </Link>
               ) : (
                 <Link

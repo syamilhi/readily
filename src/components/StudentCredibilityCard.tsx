@@ -62,7 +62,8 @@ export function StudentCredibilityCard({
             </div>
 
             <div className="mt-0.5 text-xs text-[var(--text-secondary)]">
-              {user.primaryRole} · {user.major} · {user.weeklyHours}
+              {user.primaryRole} · {user.major}
+              {user.weeklyHours ? ` · ${user.weeklyHours}` : ''}
               {!compact && user.preferredMode ? ` · ${user.preferredMode}` : ''}
               {!compact && user.studentId ? ` · ID ${user.studentId}` : ''}
             </div>

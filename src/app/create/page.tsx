@@ -6,12 +6,18 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useReadily } from '@/context/ReadilyContext';
 import { SSR_ANCHOR_DATE } from '@/data/seed';
 import {
+  COLLABORATION_MODES,
+  GOAL_CATEGORIES,
   isValidHttpsUrl,
   MAX_RECRUIT_WINDOW_DAYS,
   MAX_SLOTS,
   MIN_SLOTS,
 } from '@/lib/domain';
-import type { OpenSlotDraft } from '@/types/readily';
+import type {
+  CollaborationMode,
+  GoalCategory,
+  OpenSlotDraft,
+} from '@/types/readily';
 import { MaterialIcon } from '@/components/MaterialIcon';
 import { StatusChip } from '@/components/StatusChip';
 import { ReliabilityBadge } from '@/components/StudentCredibilityCard';
@@ -42,11 +48,14 @@ export default function CreatePodPage() {
   const [competitionId, setCompetitionId] = useState<string>(
     () => state.competitions[0]?.id ?? ''
   );
-  const selectedCompetition =
-    state.competitions.find((c) => c.id === competitionId) ??
-    state.competitions[0];
+  const selectedCompetition = competitionId
+    ? state.competitions.find((c) => c.id === competitionId)
+    : undefined;
 
   const [title, setTitle] = useState('');
+  const [goalCategory, setGoalCategory] = useState<GoalCategory>('Hackathon');
+  const [eventTag, setEventTag] = useState('');
+  const [mode, setMode] = useState<CollaborationMode>('Hybrid');
   const [goalSummary, setGoalSummary] = useState('');
   const [commitment, setCommitment] = useState('12 hrs/wk');
   const [recruitWindowDays, setRecruitWindowDays] = useState(14);
@@ -153,14 +162,16 @@ export default function CreatePodPage() {
 
     setSubmitting(true);
     const res = handleCreatePod({
-      competitionId: selectedCompetition?.id,
+      competitionId: selectedCompetition ? selectedCompetition.id : null,
       hostRoleTitle,
       hostProofLabel,
       title,
       goalSummary,
-      goalCategory: selectedCompetition?.category ?? 'Hackathon',
-      eventTag: selectedCompetition?.title ?? '',
-      mode: selectedCompetition?.mode ?? 'Hybrid',
+      goalCategory: selectedCompetition
+        ? selectedCompetition.category
+        : goalCategory,
+      eventTag: selectedCompetition ? selectedCompetition.title : eventTag,
+      mode: selectedCompetition ? selectedCompetition.mode : mode,
       commitment,
       recruitWindowDays,
       deadlineISO,
@@ -194,16 +205,13 @@ export default function CreatePodPage() {
               Sign in
             </Link>
             <Link href="/register" className="g-btn-primary px-3.5 py-1 text-xs">
-              Apply
+              Registration
             </Link>
           </div>
         </div>
       </div>
     );
   }
-
-  const officialComps = state.competitions.filter((c) => c.tier === 'OFFICIAL');
-  const communityComps = state.competitions.filter((c) => c.tier === 'COMMUNITY');
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -232,19 +240,13 @@ export default function CreatePodPage() {
             </h2>
             {selectedCompetition ? (
               <StatusChip
-                label={
-                  selectedCompetition.tier === 'OFFICIAL'
-                    ? 'Verified organizer'
-                    : 'Community'
-                }
-                tone={selectedCompetition.tier === 'OFFICIAL' ? 'ok' : 'neutral'}
-                icon={
-                  selectedCompetition.tier === 'OFFICIAL'
-                    ? 'verified'
-                    : 'public'
-                }
+                label="Verified organizer"
+                tone="ok"
+                icon="verified"
               />
-            ) : null}
+            ) : (
+              <StatusChip label="Open Pods" tone="neutral" icon="workspaces" />
+            )}
           </div>
 
           <div>
@@ -264,26 +266,15 @@ export default function CreatePodPage() {
               }}
               className="g-input mt-1.5 px-3 py-2 text-sm"
             >
-              {officialComps.length > 0 ? (
-                <optgroup label="Official competitions">
-                  {officialComps.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.title} ({c.category} · Team {c.minTeamSize}–
-                      {c.maxTeamSize})
-                    </option>
-                  ))}
-                </optgroup>
-              ) : null}
-              {communityComps.length > 0 ? (
-                <optgroup label="Community / unlisted">
-                  {communityComps.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.title} ({c.category} · Team {c.minTeamSize}–
-                      {c.maxTeamSize})
-                    </option>
-                  ))}
-                </optgroup>
-              ) : null}
+              <option value="">Unlisted competition (Open Pods)</option>
+              <optgroup label="Official competitions">
+                {state.competitions.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title} ({c.category} · Team {c.minTeamSize}–
+                    {c.maxTeamSize})
+                  </option>
+                ))}
+              </optgroup>
             </select>
           </div>
 
@@ -361,6 +352,79 @@ export default function CreatePodPage() {
               />
             </div>
           </div>
+
+          {!selectedCompetition ? (
+            <div className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <fieldset>
+                  <legend className="text-xs font-medium text-[var(--text)]">
+                    Category *
+                  </legend>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {GOAL_CATEGORIES.map((cat) => (
+                      <label
+                        key={cat}
+                        className="cursor-pointer rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)] has-[:checked]:border-[var(--accent-border)] has-[:checked]:bg-[var(--accent-tint)] has-[:checked]:text-[var(--accent-tint-text)]"
+                      >
+                        <input
+                          type="radio"
+                          name="goalCategory"
+                          value={cat}
+                          checked={goalCategory === cat}
+                          onChange={() => setGoalCategory(cat)}
+                          className="visually-hidden"
+                        />
+                        <span>{cat}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+
+                <div>
+                  <label
+                    htmlFor={`${baseId}-event`}
+                    className="block text-xs font-medium text-[var(--text)]"
+                  >
+                    Event name
+                  </label>
+                  <input
+                    id={`${baseId}-event`}
+                    name="eventTag"
+                    type="text"
+                    maxLength={50}
+                    placeholder="Bandung Climate Pitch Night"
+                    value={eventTag}
+                    onChange={(e) => setEventTag(e.target.value)}
+                    className="g-input mt-1.5 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <fieldset>
+                <legend className="text-xs font-medium text-[var(--text)]">
+                  Mode *
+                </legend>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {COLLABORATION_MODES.map((m) => (
+                    <label
+                      key={m}
+                      className="cursor-pointer rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)] has-[:checked]:border-[var(--accent-border)] has-[:checked]:bg-[var(--accent-tint)] has-[:checked]:text-[var(--accent-tint-text)]"
+                    >
+                      <input
+                        type="radio"
+                        name="mode"
+                        value={m}
+                        checked={mode === m}
+                        onChange={() => setMode(m)}
+                        className="visually-hidden"
+                      />
+                      <span>{m}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            </div>
+          ) : null}
 
           <div>
             <div className="flex items-baseline justify-between gap-2">

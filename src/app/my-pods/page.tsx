@@ -59,7 +59,7 @@ export default function MyPodsPage() {
               Sign in
             </Link>
             <Link href="/register" className="g-btn-primary px-3.5 py-1 text-xs">
-              Apply
+              Registration
             </Link>
           </div>
         </div>
@@ -96,7 +96,7 @@ export default function MyPodsPage() {
         </div>
 
         {hostedPods.length > 0 ? (
-          <ul role="list" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <ul role="list" className="grid gap-5 md:grid-cols-2">
             {hostedPods.map((pod) => (
               <li key={pod.id} className="flex">
                 <div className="flex w-full [&>article]:w-full">
@@ -138,7 +138,7 @@ export default function MyPodsPage() {
         </div>
 
         {joinedPods.length > 0 ? (
-          <ul role="list" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <ul role="list" className="grid gap-5 md:grid-cols-2">
             {joinedPods.map((pod) => (
               <li key={pod.id} className="flex">
                 <div className="flex w-full [&>article]:w-full">

@@ -45,17 +45,19 @@ describe('Next.js Production HTTP & Semantic HTML Audit', () => {
       '/',
       '/login',
       '/register',
+      '/post-competition',
       '/create',
       '/my-pods',
       '/profile',
       '/competitions/comp-gdg',
-      '/competitions/comp-campus-pitch',
+      '/competitions/comp-fintech',
       '/competitions/unknown-comp',
       '/pods/pod-gdg',
       '/pods/pod-fintech',
       '/pods/pod-edge-ai',
       '/pods/pod-transit',
       '/pods/pod-health',
+      '/pods/pod-climate-pitch',
       '/pods/unknown-pod-id',
     ];
 
@@ -97,10 +99,9 @@ describe('Next.js Production HTTP & Semantic HTML Audit', () => {
     assert.match(html, /New Pod/);
     assert.match(html, /Post Competition/);
     assert.match(html, /Competitions/);
-    assert.match(html, /Official/);
-    assert.match(html, /Community/);
     assert.match(html, /GDG Hackfest 2026/);
     assert.match(html, /Open lobby/);
+    assert.equal(html.includes('role="tablist"'), false);
     assert.match(html, /Open Pods/);
     assert.match(html, /My Pods/);
     assert.match(html, /History/);
@@ -119,10 +120,18 @@ describe('Next.js Production HTTP & Semantic HTML Audit', () => {
     ).text();
     assert.match(fintechLobbyHtml, /View details/);
 
-    const emptyLobbyHtml = await (
-      await fetch(`${BASE_URL}/competitions/comp-campus-pitch`)
+    const communityPodHtml = await (
+      await fetch(`${BASE_URL}/pods/pod-climate-pitch`)
     ).text();
-    assert.match(emptyLobbyHtml, /Host first pod/);
+    assert.match(communityPodHtml, /Bandung Climate Pitch Night/);
+    assert.match(communityPodHtml, /Open Pods/);
+
+    const postCompHtml = await (
+      await fetch(`${BASE_URL}/post-competition`)
+    ).text();
+    assert.match(postCompHtml, /Post competition/);
+    assert.match(postCompHtml, /aria-label="Organizer verification"/);
+    assert.match(postCompHtml, /Official contact email/);
 
     const loginHtml = await (await fetch(`${BASE_URL}/login`)).text();
     assert.match(loginHtml, /autocomplete="username"/i);
@@ -132,7 +141,9 @@ describe('Next.js Production HTTP & Semantic HTML Audit', () => {
     assert.match(registerHtml, /autocomplete="username"/i);
     assert.match(registerHtml, /autocomplete="new-password"/i);
     assert.match(registerHtml, /aria-label="Vetting progression"/);
-    assert.match(registerHtml, /Campus email/);
+    assert.match(registerHtml, /Institutional email/);
+    assert.match(registerHtml, /Send OTP/);
+    assert.match(registerHtml, /Confirm password/);
     assert.match(registerHtml, /CV \/ LinkedIn/);
     assert.equal(registerHtml.includes('Vetting requirements'), false);
   });

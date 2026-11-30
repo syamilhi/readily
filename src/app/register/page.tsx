@@ -14,6 +14,7 @@ import {
   MIN_SHIPPED_SUMMARY,
 } from '@/lib/domain';
 import type { CollaborationMode, UserProfile } from '@/types/readily';
+import { EmailOtpModal } from '@/components/EmailOtpModal';
 import { MaterialIcon } from '@/components/MaterialIcon';
 import { StatusChip } from '@/components/StatusChip';
 import { StudentCredibilityCard } from '@/components/StudentCredibilityCard';
@@ -41,12 +42,6 @@ const SUGGESTED_SKILLS = [
   'SQL',
 ] as const;
 
-const AVAILABILITY_TIERS = [
-  '8–12 hrs/wk',
-  '12–16 hrs/wk',
-  '16+ hrs/wk',
-] as const;
-
 type NodeId = 1 | 2 | 3 | 4 | 5 | 6;
 
 const TOTAL_NODES = 6;
@@ -55,16 +50,19 @@ interface VettingNode {
   id: NodeId;
   label: string;
   passed: boolean;
+  optional?: boolean;
   targetFieldId: string;
 }
 
 function StepFooter({
   step,
+  canSubmitEarly,
   onPrev,
   onNext,
   submitting,
 }: {
   step: NodeId;
+  canSubmitEarly?: boolean;
   onPrev: () => void;
   onNext: () => void;
   submitting: boolean;
@@ -96,17 +94,29 @@ function StepFooter({
           className="g-btn-primary px-5 py-2 text-sm"
         >
           <MaterialIcon name="verified_user" size={16} />
-          <span>Submit application</span>
+          <span>Complete registration</span>
         </button>
       ) : (
-        <button
-          type="button"
-          onClick={onNext}
-          className="g-btn-primary px-4 py-2 text-xs"
-        >
-          <span>Next</span>
-          <MaterialIcon name="arrow_forward" size={16} />
-        </button>
+        <div className="flex items-center gap-2">
+          {canSubmitEarly ? (
+            <button
+              type="submit"
+              disabled={submitting}
+              className="g-btn-secondary px-4 py-2 text-xs"
+            >
+              <MaterialIcon name="verified_user" size={15} />
+              <span>Complete registration</span>
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={onNext}
+            className="g-btn-primary px-4 py-2 text-xs"
+          >
+            <span>Next</span>
+            <MaterialIcon name="arrow_forward" size={16} />
+          </button>
+        </div>
       )}
     </div>
   );
@@ -146,11 +156,15 @@ export default function RegisterPage() {
   const stepHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const [step, setStep] = useState<NodeId>(1);
 
-  // Node 1: Account
+  // Node 1: Account & Institutional Email OTP
   const [name, setName] = useState('');
   const [campusEmail, setCampusEmail] = useState('');
+  const [otpModalOpen, setOtpModalOpen] = useState(false);
+  const [otpVerified, setOtpVerified] = useState(false);
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   // Node 2: Academic ID
   const [university, setUniversity] = useState('');
@@ -172,9 +186,8 @@ export default function RegisterPage() {
   const [linkedin, setLinkedin] = useState('');
   const [resume, setResume] = useState('');
 
-  // Node 6: Shipped Evidence, Availability & Anti-Ghosting Pledge
+  // Node 6: Shipped Evidence & Anti-Ghosting Pledge (Optional)
   const [shippedSummary, setShippedSummary] = useState('');
-  const [weeklyHours, setWeeklyHours] = useState<string>(AVAILABILITY_TIERS[1]);
   const [preferredMode, setPreferredMode] =
     useState<CollaborationMode>('Hybrid');
   const [contactHandle, setContactHandle] = useState('');
@@ -205,8 +218,40 @@ export default function RegisterPage() {
 
   // Real-Time Any-Order 6-Node Vetting Checks
   const campusVerified = isCampusEmail(campusEmail);
+  const passwordStrong = isStrongPassword(password);
+  const passwordsMatch = password.length > 0 && password === confirmPassword;
   const gate1Account =
-    name.trim().length >= 3 && campusVerified && isStrongPassword(password);
+    name.trim().length >= 3 &&
+    campusVerified &&
+    otpVerified &&
+    passwordStrong &&
+    passwordsMatch;
+
+  const openOtpModal = () => {
+    setFormError(null);
+    if (!campusVerified) {
+      setFormError('Enter a valid .edu or .ac.id email first.');
+      document.getElementById('signup-email')?.focus();
+      return;
+    }
+    setOtpModalOpen(true);
+  };
+
+  const handleOtpVerified = () => {
+    setOtpVerified(true);
+    setOtpModalOpen(false);
+    requestAnimationFrame(() => {
+      document.getElementById('signup-password')?.focus();
+    });
+  };
+
+  const unlockCampusEmail = () => {
+    setOtpVerified(false);
+    setOtpModalOpen(false);
+    requestAnimationFrame(() => {
+      document.getElementById('signup-email')?.focus();
+    });
+  };
   const gate2Standing =
     university.trim().length >= 2 &&
     major.trim().length >= 2 &&
@@ -234,7 +279,11 @@ export default function RegisterPage() {
       ? 'signup-name'
       : !campusVerified
         ? 'signup-email'
-        : 'signup-password';
+        : !otpVerified
+          ? 'signup-send-otp'
+          : !passwordStrong
+            ? 'signup-password'
+            : 'signup-password-confirm';
 
   const node2FocusId =
     university.trim().length < 2
@@ -270,43 +319,48 @@ export default function RegisterPage() {
       id: 3,
       label: '3+ Skills',
       passed: gate3Skills,
+      optional: true,
       targetFieldId: 'signup-custom-skill',
     },
     {
       id: 4,
       label: 'Work URL',
       passed: gate4CraftProof,
+      optional: true,
       targetFieldId: 'signup-github',
     },
     {
       id: 5,
       label: 'CV / LinkedIn',
       passed: gate5CvProof,
+      optional: true,
       targetFieldId: 'signup-linkedin',
     },
     {
       id: 6,
       label: 'Evidence & pledge',
       passed: gate6Commitment,
+      optional: true,
       targetFieldId: node6FocusId,
     },
   ];
 
-  const passedCount = vettingNodes.filter((n) => n.passed).length;
+  const requiredNodes = vettingNodes.filter((n) => !n.optional);
+  const requiredPassedCount = requiredNodes.filter((n) => n.passed).length;
 
   const previewUser: UserProfile = useMemo(
     () => ({
-      id: 'u-applicant-preview',
-      name: name.trim() || 'Applicant Name',
+      id: 'u-student-preview',
+      name: name.trim() || 'Student Name',
       campusEmail: campusEmail.trim() || 'name@university.ac.id',
-      isCampusVerified: campusVerified,
+      isCampusVerified: campusVerified && otpVerified,
       university: university.trim() || 'University',
       major: major.trim() || 'Department',
       semester,
       studentId: studentId.trim() || undefined,
       primaryRole: primaryRole || ROLE_TRACKS[0],
       skills: selectedSkills,
-      weeklyHours,
+      weeklyHours: '',
       preferredMode,
       shippedSummary: shippedSummary.trim() || undefined,
       links: {
@@ -332,13 +386,13 @@ export default function RegisterPage() {
       name,
       campusEmail,
       campusVerified,
+      otpVerified,
       university,
       major,
       semester,
       studentId,
       primaryRole,
       selectedSkills,
-      weeklyHours,
       preferredMode,
       shippedSummary,
       github,
@@ -358,6 +412,36 @@ export default function RegisterPage() {
     });
   };
 
+  const advanceFromStep1 = () => {
+    setFormError(null);
+    if (name.trim().length < 3) {
+      setFormError('Enter your full name (at least 3 characters).');
+      document.getElementById('signup-name')?.focus();
+      return;
+    }
+    if (!campusVerified) {
+      setFormError('Enter a valid .edu or .ac.id institutional email.');
+      document.getElementById('signup-email')?.focus();
+      return;
+    }
+    if (!otpVerified) {
+      setFormError('Verify your institutional email OTP code to continue.');
+      document.getElementById('signup-send-otp')?.focus();
+      return;
+    }
+    if (!passwordStrong) {
+      setFormError('Password needs 8+ characters with a letter and number.');
+      document.getElementById('signup-password')?.focus();
+      return;
+    }
+    if (!passwordsMatch) {
+      setFormError('Passwords do not match.');
+      document.getElementById('signup-password-confirm')?.focus();
+      return;
+    }
+    goToStep(2);
+  };
+
   const focusNode = (node: VettingNode) => {
     setFormError(null);
     setStep(node.id);
@@ -373,7 +457,9 @@ export default function RegisterPage() {
     const res = handleRegister({
       name,
       campusEmail,
+      emailOtpVerified: otpVerified,
       password,
+      confirmPassword,
       university,
       major,
       semester,
@@ -388,7 +474,6 @@ export default function RegisterPage() {
         resume: resume.trim() || undefined,
       },
       shippedSummary,
-      weeklyHours,
       preferredMode,
       contactHandle,
       acceptedPledge,
@@ -397,7 +482,9 @@ export default function RegisterPage() {
     if (!res.ok) {
       setSubmitting(false);
       setFormError(res.error);
-      const firstIncomplete = vettingNodes.find((n) => !n.passed);
+      const firstIncomplete = vettingNodes.find(
+        (n) => !n.optional && !n.passed
+      );
       if (firstIncomplete) {
         setStep(firstIncomplete.id);
         requestAnimationFrame(() => {
@@ -420,13 +507,17 @@ export default function RegisterPage() {
           tabIndex={-1}
           className="text-2xl font-semibold tracking-tight text-[var(--text)]"
         >
-          Builder application
+          Student registration
         </h1>
 
         <StatusChip
-          label={`${passedCount}/6 nodes verified`}
-          tone={passedCount === 6 ? 'ok' : 'warn'}
-          icon={passedCount === 6 ? 'verified' : 'account_tree'}
+          label={`${requiredPassedCount}/${requiredNodes.length} required verified`}
+          tone={requiredPassedCount === requiredNodes.length ? 'ok' : 'warn'}
+          icon={
+            requiredPassedCount === requiredNodes.length
+              ? 'verified'
+              : 'account_tree'
+          }
           mono
         />
       </div>
@@ -483,7 +574,11 @@ export default function RegisterPage() {
                   </span>
 
                   <span className="visually-hidden">
-                    {node.passed ? ' (Verified)' : ' (Required)'}
+                    {node.passed
+                      ? ' (Verified)'
+                      : node.optional
+                        ? ' (Optional)'
+                        : ' (Required)'}
                   </span>
                 </button>
 
@@ -552,89 +647,181 @@ export default function RegisterPage() {
                   </label>
                   <StatusChip
                     label={
-                      campusVerified
-                        ? 'Verified domain'
-                        : campusEmail.trim()
-                          ? 'Requires .edu / .ac.id'
-                          : '.edu / .ac.id only'
+                      otpVerified
+                        ? 'Locked · OTP verified'
+                        : campusVerified
+                          ? 'Domain valid · Send OTP'
+                          : campusEmail.trim()
+                            ? 'Requires .edu / .ac.id'
+                            : '.edu / .ac.id only'
                     }
                     tone={
-                      campusVerified
+                      otpVerified
                         ? 'ok'
-                        : campusEmail.trim()
-                          ? 'danger'
-                          : 'neutral'
+                        : campusVerified
+                          ? 'warn'
+                          : campusEmail.trim()
+                            ? 'danger'
+                            : 'neutral'
                     }
-                    icon={campusVerified ? 'verified' : 'school'}
+                    icon={otpVerified ? 'lock' : 'school'}
                   />
                 </div>
-                <input
-                  id="signup-email"
-                  name="email"
-                  type="email"
-                  required
-                  autoComplete="username"
-                  spellCheck={false}
-                  enterKeyHint="next"
-                  placeholder="name@std.stei.itb.ac.id"
-                  value={campusEmail}
-                  onChange={(e) => {
-                    setCampusEmail(e.target.value);
-                    if (formError) setFormError(null);
-                  }}
-                  className="g-input mt-1.5 px-3 py-2 text-sm"
-                />
-              </div>
 
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="signup-password"
-                    className="text-xs font-medium text-[var(--text)]"
-                  >
-                    Password *
-                  </label>
-                  <span className="font-mono-tabular text-[11px] text-[var(--text-muted)]">
-                    8+ chars · letter + number
-                  </span>
-                </div>
-                <div className="relative mt-1.5">
+                <div className="mt-1.5 flex items-center gap-2">
                   <input
-                    id="signup-password"
-                    name="new-password"
-                    type={showPassword ? 'text' : 'password'}
+                    id="signup-email"
+                    name="email"
+                    type="email"
                     required
-                    minLength={8}
-                    pattern="(?=.*[A-Za-z])(?=.*\d).{8,}"
-                    autoComplete="new-password"
+                    disabled={otpVerified}
+                    autoComplete="username"
+                    spellCheck={false}
                     enterKeyHint="next"
-                    placeholder="••••••••"
-                    value={password}
+                    placeholder="name@std.stei.itb.ac.id"
+                    value={campusEmail}
                     onChange={(e) => {
-                      setPassword(e.target.value);
+                      setCampusEmail(e.target.value);
                       if (formError) setFormError(null);
                     }}
-                    className="g-input py-2 pl-3 pr-10 text-sm"
+                    className="g-input min-w-0 flex-1 px-3 py-2 text-sm disabled:cursor-not-allowed disabled:bg-[var(--surface-subtle)] disabled:text-[var(--text-secondary)]"
                   />
-                  <button
-                    type="button"
-                    aria-pressed={showPassword}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute inset-y-0 right-2 my-auto inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
-                  >
-                    <MaterialIcon
-                      name={showPassword ? 'visibility_off' : 'visibility'}
-                      size={16}
+
+                  {otpVerified ? (
+                    <button
+                      type="button"
+                      onClick={unlockCampusEmail}
+                      className="g-btn-secondary shrink-0 px-3.5 py-2 text-xs"
+                    >
+                      <MaterialIcon name="lock_open" size={14} />
+                      <span>Change</span>
+                    </button>
+                  ) : (
+                    <button
+                      id="signup-send-otp"
+                      type="button"
+                      disabled={!campusVerified}
+                      onClick={openOtpModal}
+                      className="g-btn-secondary shrink-0 px-3.5 py-2 text-xs disabled:opacity-50"
+                    >
+                      <MaterialIcon name="mark_email_read" size={14} />
+                      <span>Send OTP</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="signup-password"
+                      className="text-xs font-medium text-[var(--text)]"
+                    >
+                      Password *
+                    </label>
+                    <span className="font-mono-tabular text-[11px] text-[var(--text-muted)]">
+                      8+ · letter + num
+                    </span>
+                  </div>
+                  <div className="relative mt-1.5">
+                    <input
+                      id="signup-password"
+                      name="new-password"
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      minLength={8}
+                      pattern="(?=.*[A-Za-z])(?=.*\d).{8,}"
+                      autoComplete="new-password"
+                      enterKeyHint="next"
+                      placeholder="••••••••"
+                      value={password}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        if (formError) setFormError(null);
+                      }}
+                      className="g-input py-2 pl-3 pr-10 text-sm"
                     />
-                  </button>
+                    <button
+                      type="button"
+                      aria-pressed={showPassword}
+                      aria-label={
+                        showPassword ? 'Hide password' : 'Show password'
+                      }
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      className="absolute inset-y-0 right-2 my-auto inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
+                    >
+                      <MaterialIcon
+                        name={showPassword ? 'visibility_off' : 'visibility'}
+                        size={16}
+                      />
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="signup-password-confirm"
+                      className="text-xs font-medium text-[var(--text)]"
+                    >
+                      Confirm password *
+                    </label>
+                    {confirmPassword ? (
+                      <span
+                        className={`font-mono-tabular text-[11px] font-medium ${
+                          passwordsMatch
+                            ? 'text-[var(--ok-text)]'
+                            : 'text-[var(--danger-text)]'
+                        }`}
+                      >
+                        {passwordsMatch ? 'Match' : 'Mismatch'}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="relative mt-1.5">
+                    <input
+                      id="signup-password-confirm"
+                      name="confirm-password"
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                      enterKeyHint="next"
+                      placeholder="••••••••"
+                      value={confirmPassword}
+                      onChange={(e) => {
+                        setConfirmPassword(e.target.value);
+                        if (formError) setFormError(null);
+                      }}
+                      className="g-input py-2 pl-3 pr-10 text-sm"
+                    />
+                    <button
+                      type="button"
+                      aria-pressed={showConfirmPassword}
+                      aria-label={
+                        showConfirmPassword
+                          ? 'Hide confirm password'
+                          : 'Show confirm password'
+                      }
+                      onClick={() => setShowConfirmPassword((prev) => !prev)}
+                      className="absolute inset-y-0 right-2 my-auto inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
+                    >
+                      <MaterialIcon
+                        name={
+                          showConfirmPassword ? 'visibility_off' : 'visibility'
+                        }
+                        size={16}
+                      />
+                    </button>
+                  </div>
                 </div>
               </div>
 
               <StepFooter
                 step={1}
                 onPrev={() => goToStep(1)}
-                onNext={() => goToStep(2)}
+                onNext={advanceFromStep1}
                 submitting={submitting}
               />
             </section>
@@ -747,6 +934,9 @@ export default function RegisterPage() {
 
               <StepFooter
                 step={2}
+                canSubmitEarly={
+                  requiredPassedCount === requiredNodes.length
+                }
                 onPrev={() => goToStep(1)}
                 onNext={() => goToStep(3)}
                 submitting={submitting}
@@ -764,7 +954,7 @@ export default function RegisterPage() {
 
               <fieldset>
                 <legend className="text-xs font-medium text-[var(--text)]">
-                  Primary role track *
+                  Primary role track
                 </legend>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {ROLE_TRACKS.map((track) => (
@@ -789,11 +979,12 @@ export default function RegisterPage() {
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-[var(--text)]">
-                    Verified skills *
+                    Skills
                   </span>
-                  <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
-                    {selectedSkills.length}/10 · min {MIN_APPLICANT_SKILLS}
-                  </span>
+                  <StatusChip
+                    label={gate3Skills ? '3+ skills ready' : 'Optional'}
+                    tone={gate3Skills ? 'ok' : 'neutral'}
+                  />
                 </div>
 
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -848,6 +1039,9 @@ export default function RegisterPage() {
 
               <StepFooter
                 step={3}
+                canSubmitEarly={
+                  requiredPassedCount === requiredNodes.length
+                }
                 onPrev={() => goToStep(2)}
                 onNext={() => goToStep(4)}
                 submitting={submitting}
@@ -866,11 +1060,11 @@ export default function RegisterPage() {
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-[var(--text)]">
-                    Min 1 *
+                    Portfolio links
                   </span>
                   <StatusChip
-                    label={gate4CraftProof ? 'Artifact ready' : 'Required'}
-                    tone={gate4CraftProof ? 'ok' : 'warn'}
+                    label={gate4CraftProof ? 'Artifact ready' : 'Optional'}
+                    tone={gate4CraftProof ? 'ok' : 'neutral'}
                   />
                 </div>
 
@@ -951,6 +1145,9 @@ export default function RegisterPage() {
 
               <StepFooter
                 step={4}
+                canSubmitEarly={
+                  requiredPassedCount === requiredNodes.length
+                }
                 onPrev={() => goToStep(3)}
                 onNext={() => goToStep(5)}
                 submitting={submitting}
@@ -969,11 +1166,11 @@ export default function RegisterPage() {
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-[var(--text)]">
-                    Min 1 *
+                    Profile links
                   </span>
                   <StatusChip
-                    label={gate5CvProof ? 'CV / LinkedIn ready' : 'Required'}
-                    tone={gate5CvProof ? 'ok' : 'warn'}
+                    label={gate5CvProof ? 'CV / LinkedIn ready' : 'Optional'}
+                    tone={gate5CvProof ? 'ok' : 'neutral'}
                   />
                 </div>
 
@@ -1030,13 +1227,16 @@ export default function RegisterPage() {
 
               <StepFooter
                 step={5}
+                canSubmitEarly={
+                  requiredPassedCount === requiredNodes.length
+                }
                 onPrev={() => goToStep(4)}
                 onNext={() => goToStep(6)}
                 submitting={submitting}
               />
             </section>
 
-            {/* Node 6: Shipped Evidence, Availability & Anti-Ghosting Pledge */}
+            {/* Node 6: Shipped Evidence & Anti-Ghosting Pledge (Optional) */}
             <section hidden={step !== 6} className="space-y-4">
               <StepHeader
                 step={6}
@@ -1051,18 +1251,17 @@ export default function RegisterPage() {
                     htmlFor="signup-shipped"
                     className="text-xs font-medium text-[var(--text)]"
                   >
-                    Shipped work evidence *
+                    Shipped work evidence
                   </label>
-                  <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
-                    {shippedSummary.trim().length}/{MAX_SHIPPED_SUMMARY} · min{' '}
-                    {MIN_SHIPPED_SUMMARY}
-                  </span>
+                  <StatusChip
+                    label={gate6Commitment ? 'Complete' : 'Optional'}
+                    tone={gate6Commitment ? 'ok' : 'neutral'}
+                  />
                 </div>
                 <textarea
                   id="signup-shipped"
                   name="shippedSummary"
                   rows={3}
-                  minLength={MIN_SHIPPED_SUMMARY}
                   maxLength={MAX_SHIPPED_SUMMARY}
                   placeholder="Shipped build, role & outcome..."
                   value={shippedSummary}
@@ -1076,31 +1275,7 @@ export default function RegisterPage() {
 
               <fieldset>
                 <legend className="text-xs font-medium text-[var(--text)]">
-                  Weekly availability *
-                </legend>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {AVAILABILITY_TIERS.map((tier) => (
-                    <label
-                      key={tier}
-                      className="cursor-pointer rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-1 text-xs font-medium text-[var(--text-secondary)] has-[:checked]:border-[var(--accent-border)] has-[:checked]:bg-[var(--accent-tint)] has-[:checked]:text-[var(--accent-tint-text)]"
-                    >
-                      <input
-                        type="radio"
-                        name="weeklyHours"
-                        value={tier}
-                        checked={weeklyHours === tier}
-                        onChange={() => setWeeklyHours(tier)}
-                        className="visually-hidden"
-                      />
-                      <span>{tier}</span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-
-              <fieldset>
-                <legend className="text-xs font-medium text-[var(--text)]">
-                  Preferred mode *
+                  Preferred mode
                 </legend>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {COLLABORATION_MODES.map((m) => (
@@ -1128,7 +1303,7 @@ export default function RegisterPage() {
                     htmlFor="signup-contact"
                     className="text-xs font-medium text-[var(--text)]"
                   >
-                    Direct contact handle *
+                    Direct contact handle
                   </label>
                   <span className="inline-flex items-center gap-1 text-xs text-[var(--text-secondary)]">
                     <MaterialIcon name="lock" size={14} />
@@ -1139,7 +1314,6 @@ export default function RegisterPage() {
                   id="signup-contact"
                   name="contactHandle"
                   type="text"
-                  required
                   autoCorrect="off"
                   autoCapitalize="none"
                   spellCheck={false}
@@ -1162,7 +1336,6 @@ export default function RegisterPage() {
                   id="signup-pledge"
                   name="acceptedPledge"
                   type="checkbox"
-                  required
                   checked={acceptedPledge}
                   onChange={(e) => {
                     setAcceptedPledge(e.target.checked);
@@ -1211,6 +1384,13 @@ export default function RegisterPage() {
           </div>
         </aside>
       </div>
+
+      <EmailOtpModal
+        open={otpModalOpen}
+        email={campusEmail.trim()}
+        onVerified={handleOtpVerified}
+        onClose={() => setOtpModalOpen(false)}
+      />
     </div>
   );
 }

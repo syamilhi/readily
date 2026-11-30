@@ -157,11 +157,15 @@ export default function PodWorkspacePage() {
     <div className="space-y-6">
       <div>
         <Link
-          href={`/competitions/${pod.competitionId}`}
+          href={
+            pod.competitionId
+              ? `/competitions/${pod.competitionId}`
+              : '/?view=open'
+          }
           className="inline-flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text)]"
         >
           <MaterialIcon name="arrow_back" size={15} />
-          <span>{pod.eventTag}</span>
+          <span>{pod.competitionId ? pod.eventTag : 'Open Pods'}</span>
         </Link>
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">

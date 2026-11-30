@@ -49,8 +49,9 @@ describe('LocalStorage ReadilyRepository', () => {
     const repo = createLocalStorageRepository();
     const initial = repo.load();
     assert.equal(initial.currentUserId, 'u-nadia');
-    assert.ok(initial.competitions.length >= 6);
-    assert.ok(initial.pods.length >= 5);
+    assert.ok(initial.competitions.length >= 4);
+    assert.ok(initial.pods.length >= 6);
+    assert.ok(initial.pods.some((p) => p.competitionId === null));
 
     const mutated = { ...initial, currentUserId: 'u-rafa' };
     repo.save(mutated);
@@ -82,7 +83,7 @@ describe('LocalStorage ReadilyRepository', () => {
       JSON.stringify(noCompsState)
     );
     const recoveredComps = repo.load();
-    assert.ok(recoveredComps.competitions.length >= 6);
+    assert.ok(recoveredComps.competitions.length >= 4);
 
     // Legacy non-competition category in stored pod self-heals to clean competition taxonomy
     const legacyState = {
@@ -112,7 +113,7 @@ describe('LocalStorage ReadilyRepository', () => {
 
     const resetState = repo.reset();
     assert.equal(resetState.currentUserId, 'u-nadia');
-    assert.ok(resetState.competitions.length >= 6);
-    assert.ok(resetState.pods.length >= 5);
+    assert.ok(resetState.competitions.length >= 4);
+    assert.ok(resetState.pods.length >= 6);
   });
 });

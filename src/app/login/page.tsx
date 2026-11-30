@@ -209,7 +209,7 @@ export default function LoginPage() {
           href="/register"
           className="font-medium text-[var(--accent)] hover:underline"
         >
-          Apply for access
+          Registration
         </Link>
       </div>
     </div>

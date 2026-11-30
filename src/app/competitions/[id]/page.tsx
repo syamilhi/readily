@@ -79,15 +79,11 @@ export default function CompetitionLobbyPage() {
   return (
     <div className="space-y-6">
       <Link
-        href={competition.tier === 'COMMUNITY' ? '/?tier=community' : '/'}
+        href="/"
         className="inline-flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text)]"
       >
         <MaterialIcon name="arrow_back" size={15} />
-        <span>
-          {competition.tier === 'COMMUNITY'
-            ? 'Community competitions'
-            : 'Competitions'}
-        </span>
+        <span>Competitions</span>
       </Link>
 
       {/* Competition Overview Card (Spacious Flyer Left + Facts & CTAs Right) */}
@@ -101,19 +97,11 @@ export default function CompetitionLobbyPage() {
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {competition.tier === 'OFFICIAL' ? (
-                    <StatusChip
-                      label="Verified organizer"
-                      tone="ok"
-                      icon="verified"
-                    />
-                  ) : (
-                    <StatusChip
-                      label="Community"
-                      tone="neutral"
-                      icon="public"
-                    />
-                  )}
+                  <StatusChip
+                    label="Verified organizer"
+                    tone="ok"
+                    icon="verified"
+                  />
                   <StatusChip label={competition.category} tone="neutral" />
                   <StatusChip label={competition.mode} tone="neutral" />
                 </div>
@@ -217,7 +205,7 @@ export default function CompetitionLobbyPage() {
         </div>
 
         {visiblePods.length > 0 ? (
-          <ul role="list" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <ul role="list" className="grid gap-5 md:grid-cols-2">
             {visiblePods.map((pod) => (
               <li key={pod.id} className="flex">
                 <div className="flex w-full [&>article]:w-full">

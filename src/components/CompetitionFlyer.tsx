@@ -20,6 +20,7 @@ const CATEGORY_ICON: Record<GoalCategory, string> = {
   'Case Competition': 'analytics',
   Datathon: 'hub',
   'Design & Pitch': 'draw',
+  Other: 'emoji_events',
 };
 
 function competitionMonogram(title: string): string {

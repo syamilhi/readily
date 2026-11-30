@@ -10,10 +10,9 @@ import React, {
   useState,
 } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useReadily } from '@/context/ReadilyContext';
 import { MaterialIcon } from './MaterialIcon';
-import { PostCompetitionModal } from './PostCompetitionModal';
 import { SettingsModal } from './SettingsModal';
 import { TopLayerToast } from './TopLayerToast';
 import { UserAvatar } from './UserAvatar';
@@ -37,13 +36,11 @@ function SearchViewWatcher({ onView }: { onView: (view: string) => void }) {
 }
 
 export function AppSidebar() {
-  const router = useRouter();
   const pathname = usePathname();
   const [activeView, setActiveView] = useState('competitions');
 
   const { state, currentUser, isAuthenticated } = useReadily();
 
-  const [postCompOpen, setPostCompOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [drawerExpanded, setDrawerExpanded] = useState(false);
 
@@ -273,21 +270,14 @@ export function AppSidebar() {
             <span>New Pod</span>
           </Link>
 
-          <button
-            type="button"
-            onClick={() => {
-              if (isMobileSheet) closeMobileDrawer();
-              if (!isAuthenticated) {
-                router.push('/login');
-                return;
-              }
-              setPostCompOpen(true);
-            }}
+          <Link
+            href="/post-competition"
+            onClick={isMobileSheet ? closeMobileDrawer : undefined}
             className="g-btn-soft w-full px-4 py-2 text-sm"
           >
             <MaterialIcon name="campaign" size={17} />
             <span>Post Competition</span>
-          </button>
+          </Link>
         </div>
 
         <nav aria-label={navAriaLabel}>
@@ -347,20 +337,20 @@ export function AppSidebar() {
             </div>
           </Link>
         ) : (
-          <div className="flex flex-1 items-center gap-1.5">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5">
             <Link
               href="/login"
               onClick={isMobileSheet ? closeMobileDrawer : undefined}
-              className="g-btn-secondary flex-1 px-2.5 py-1 text-xs"
+              className="g-btn-secondary shrink-0 px-2.5 py-1 text-xs"
             >
               Sign in
             </Link>
             <Link
               href="/register"
               onClick={isMobileSheet ? closeMobileDrawer : undefined}
-              className="g-btn-primary flex-1 px-2.5 py-1 text-xs"
+              className="g-btn-primary min-w-0 flex-1 truncate px-2.5 py-1 text-xs"
             >
-              Apply
+              Registration
             </Link>
           </div>
         )}
@@ -454,10 +444,6 @@ export function AppSidebar() {
 
       <TopLayerToast />
 
-      <PostCompetitionModal
-        open={postCompOpen}
-        onClose={() => setPostCompOpen(false)}
-      />
       <SettingsModal
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}

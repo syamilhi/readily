@@ -87,11 +87,7 @@ export function CompetitionCard({
                 </Link>
               </h3>
 
-              {competition.tier === 'OFFICIAL' ? (
-                <StatusChip label="Official" tone="ok" icon="verified" />
-              ) : (
-                <StatusChip label="Community" tone="neutral" icon="public" />
-              )}
+              <StatusChip label="Official" tone="ok" icon="verified" />
             </div>
 
             <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[var(--text-secondary)]">
