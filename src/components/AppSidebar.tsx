@@ -10,11 +10,12 @@ import React, {
   useState,
 } from 'react';
 import Link from 'next/link';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useReadily } from '@/context/ReadilyContext';
 import { MaterialIcon } from './MaterialIcon';
+import { PostCompetitionModal } from './PostCompetitionModal';
 import { SettingsModal } from './SettingsModal';
-import { UploadFlyerModal } from './UploadFlyerModal';
+import { TopLayerToast } from './TopLayerToast';
 import { UserAvatar } from './UserAvatar';
 
 function shortMajorLabel(major: string): string {
@@ -28,7 +29,7 @@ function shortMajorLabel(major: string): string {
 
 function SearchViewWatcher({ onView }: { onView: (view: string) => void }) {
   const searchParams = useSearchParams();
-  const view = searchParams?.get('view') ?? 'open';
+  const view = searchParams?.get('view') ?? 'competitions';
   useEffect(() => {
     onView(view);
   }, [view, onView]);
@@ -36,13 +37,13 @@ function SearchViewWatcher({ onView }: { onView: (view: string) => void }) {
 }
 
 export function AppSidebar() {
+  const router = useRouter();
   const pathname = usePathname();
-  const [activeView, setActiveView] = useState('open');
+  const [activeView, setActiveView] = useState('competitions');
 
-  const { state, currentUser, isAuthenticated, notice, dismissNotice } =
-    useReadily();
+  const { state, currentUser, isAuthenticated } = useReadily();
 
-  const [flyerOpen, setFlyerOpen] = useState(false);
+  const [postCompOpen, setPostCompOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [drawerExpanded, setDrawerExpanded] = useState(false);
 
@@ -52,6 +53,7 @@ export function AppSidebar() {
   const drawerId = useId();
 
   const myPodsBadgeCount = useMemo(() => {
+    if (!isAuthenticated) return 0;
     const hostedPodIds = new Set(
       state.pods
         .filter((p) => p.hostId === currentUser.id && p.status === 'RECRUITING')
@@ -74,7 +76,7 @@ export function AppSidebar() {
     }).length;
 
     return pendingReviews + unconfirmedVerifying;
-  }, [state.pods, state.applications, state.slots, currentUser.id]);
+  }, [isAuthenticated, state.pods, state.applications, state.slots, currentUser.id]);
 
   const openMobileDrawer = useCallback(async () => {
     const drawer = drawerRef.current;
@@ -180,20 +182,29 @@ export function AppSidebar() {
     };
   }, [closeMobileDrawer]);
 
+  const routePodStatus = useMemo(() => {
+    if (!pathname.startsWith('/pods/')) return null;
+    const podId = pathname.slice('/pods/'.length).split('/')[0];
+    return state.pods.find((p) => p.id === podId)?.status ?? null;
+  }, [pathname, state.pods]);
+
   const navItems = [
     {
-      href: '/?view=explore',
-      label: 'Explore Opportunities',
-      icon: 'grid_view',
-      active: pathname === '/' && activeView === 'explore',
+      href: '/',
+      label: 'Competitions',
+      icon: 'emoji_events',
+      active:
+        (pathname === '/' && activeView === 'competitions') ||
+        pathname.startsWith('/competitions/'),
     },
     {
-      href: '/',
+      href: '/?view=open',
       label: 'Open Pods',
-      icon: 'chat_bubble',
+      icon: 'workspaces',
       active:
         (pathname === '/' && activeView === 'open') ||
-        pathname.startsWith('/pods/'),
+        routePodStatus === 'RECRUITING' ||
+        routePodStatus === 'VERIFYING',
     },
     {
       href: '/my-pods',
@@ -206,13 +217,18 @@ export function AppSidebar() {
       href: '/?view=history',
       label: 'History',
       icon: 'history',
-      active: pathname === '/' && activeView === 'history',
+      active:
+        (pathname === '/' && activeView === 'history') ||
+        routePodStatus === 'LAUNCHED' ||
+        routePodStatus === 'EXPIRED',
     },
     {
       href: '/?view=completed',
       label: 'Completed Pods',
       icon: 'check',
-      active: pathname === '/' && activeView === 'completed',
+      active:
+        (pathname === '/' && activeView === 'completed') ||
+        routePodStatus === 'COMPLETED',
     },
   ];
 
@@ -261,12 +277,16 @@ export function AppSidebar() {
             type="button"
             onClick={() => {
               if (isMobileSheet) closeMobileDrawer();
-              setFlyerOpen(true);
+              if (!isAuthenticated) {
+                router.push('/login');
+                return;
+              }
+              setPostCompOpen(true);
             }}
             className="g-btn-soft w-full px-4 py-2 text-sm"
           >
-            <MaterialIcon name="upload" size={17} />
-            <span>Upload Flyer</span>
+            <MaterialIcon name="campaign" size={17} />
+            <span>Post Competition</span>
           </button>
         </div>
 
@@ -396,7 +416,10 @@ export function AppSidebar() {
           </div>
 
           <div className="flex items-center gap-2">
-            <Link href="/create" className="g-btn-primary px-3.5 py-1.5 text-xs">
+            <Link
+              href={isAuthenticated ? '/create' : '/login'}
+              className="g-btn-primary px-3.5 py-1.5 text-xs"
+            >
               <MaterialIcon name="add" size={16} />
               <span>New Pod</span>
             </Link>
@@ -429,35 +452,11 @@ export function AppSidebar() {
         </div>
       </dialog>
 
-      {notice ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium ${
-            notice.tone === 'error'
-              ? 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)]'
-              : 'border-[var(--ok-border)] bg-[var(--ok-bg)] text-[var(--ok-text)]'
-          }`}
-        >
-          <MaterialIcon
-            name={notice.tone === 'error' ? 'error' : 'check_circle'}
-            size={16}
-          />
-          <span>{notice.message}</span>
-          <button
-            type="button"
-            onClick={dismissNotice}
-            aria-label="Dismiss notification"
-            className="inline-flex h-5 w-5 items-center justify-center rounded-full hover:opacity-75"
-          >
-            <MaterialIcon name="close" size={13} />
-          </button>
-        </div>
-      ) : null}
+      <TopLayerToast />
 
-      <UploadFlyerModal
-        open={flyerOpen}
-        onClose={() => setFlyerOpen(false)}
+      <PostCompetitionModal
+        open={postCompOpen}
+        onClose={() => setPostCompOpen(false)}
       />
       <SettingsModal
         open={settingsOpen}

@@ -48,6 +48,9 @@ describe('Next.js Production HTTP & Semantic HTML Audit', () => {
       '/create',
       '/my-pods',
       '/profile',
+      '/competitions/comp-gdg',
+      '/competitions/comp-campus-pitch',
+      '/competitions/unknown-comp',
       '/pods/pod-gdg',
       '/pods/pod-fintech',
       '/pods/pod-edge-ai',
@@ -88,17 +91,38 @@ describe('Next.js Production HTTP & Semantic HTML Audit', () => {
     }
   });
 
-  it('renders native <search> landmark, light sidebar links, and avatar-based Pod cards on lobby', async () => {
+  it('renders Competitions Directory, Competition Lobby, and sidebar links cleanly', async () => {
     const html = await (await fetch(`${BASE_URL}/`)).text();
     assert.match(html, /<search\b/);
     assert.match(html, /New Pod/);
-    assert.match(html, /Upload Flyer/);
-    assert.match(html, /Explore Opportunities/);
+    assert.match(html, /Post Competition/);
+    assert.match(html, /Competitions/);
+    assert.match(html, /Official/);
+    assert.match(html, /Community/);
+    assert.match(html, /GDG Hackfest 2026/);
+    assert.match(html, /Open lobby/);
     assert.match(html, /Open Pods/);
     assert.match(html, /My Pods/);
     assert.match(html, /History/);
     assert.match(html, /Completed Pods/);
-    assert.match(html, /View details/);
+
+    const compLobbyHtml = await (
+      await fetch(`${BASE_URL}/competitions/comp-gdg`)
+    ).text();
+    assert.match(compLobbyHtml, /GDG Hackfest 2026/);
+    assert.match(compLobbyHtml, /Host a Pod/);
+    assert.match(compLobbyHtml, /Official site/);
+    assert.match(compLobbyHtml, /Review \(3\)/);
+
+    const fintechLobbyHtml = await (
+      await fetch(`${BASE_URL}/competitions/comp-fintech`)
+    ).text();
+    assert.match(fintechLobbyHtml, /View details/);
+
+    const emptyLobbyHtml = await (
+      await fetch(`${BASE_URL}/competitions/comp-campus-pitch`)
+    ).text();
+    assert.match(emptyLobbyHtml, /Host first pod/);
 
     const loginHtml = await (await fetch(`${BASE_URL}/login`)).text();
     assert.match(loginHtml, /autocomplete="username"/i);

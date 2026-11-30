@@ -42,29 +42,32 @@ When `totalFlags > 0`, the scanner prints file-and-line diagnostics and sets `pr
 
 Readily uses Node's built-in test runner (`node:test` + native TypeScript execution) across three test files in `src/lib/__tests__/`, requiring zero third-party test-runner bloat:
 
-### Suite 1 — Domain Engine Unit & Lifecycle Tests (`src/lib/__tests__/domain.test.ts` · 7 tests)
+### Suite 1 — Domain Engine Unit & Lifecycle Tests (`src/lib/__tests__/domain.test.ts` · 9 tests)
 1. **URL & Academic Domain Validation**: Verifies `isValidHttpsUrl` (`https://` required; `http://`, `javascript:`, and `localhost` rejected) and `isCampusEmail` (`.ac.id`, `.edu`, `.edu.sg`, `.ac.uk` verified; consumer domains unverified).
 2. **Non-Punitive Reliability Math**: Confirms `computeReliabilityScore` starts at `100` for `0` pods, rewards completions, and applies proportional deductions only on documented `ghostFlags`.
-3. **Pod Creation & `≤ 28d` Window Guard**: Rejects `35`-day windows, creates a 3-slot Pod with `Slot 1` locked to Host (`isHostSlot: true`) and `Slots 2..3` `OPEN`.
-4. **Proof-of-Readiness Gate & Anti-Hoarding**: Blocks Host self-application, `http://` proof links, `< 20` char pitches, and duplicate active applications in the same Pod; verifies `withdrawApplication`.
-5. **Full Lifecycle & Privacy Gate (`RECRUITING → VERIFYING → LAUNCHED → COMPLETED`)**:
+3. **Competition Creation & Team-Size Enforcement**: Verifies `createCompetition` validates `https://` `officialUrl`, `minTeamSize <= maxTeamSize`, and registration/submission date order across `OFFICIAL` and `COMMUNITY` tiers, and verifies `createPod` rejects slot counts exceeding the parent competition's `maxTeamSize`.
+4. **Pod Creation & `≤ 28d` Window Guard**: Rejects `35`-day windows, binds `competitionId`, inherits `eventTag`, and creates a 3-slot Pod with `Slot 1` locked to Host (`isHostSlot: true`) and `Slots 2..3` `OPEN`.
+5. **Proof-of-Readiness Gate & Anti-Hoarding**: Blocks Host self-application, `http://` proof links, `< 20` char pitches, and duplicate active applications in the same Pod; verifies `withdrawApplication`.
+6. **Full Lifecycle & Privacy Gate (`RECRUITING → VERIFYING → LAUNCHED → COMPLETED`)**:
    - Accepting `Alicia` on Slot 2 auto-queues sibling pending applicant `Maya` as `BACKUP`.
    - Accepting `Rafa` on Slot 3 locks all slots and transitions the Pod to `VERIFYING` with `verifyingExpiresISO`.
    - Confirms `canViewGatedChannel` is `false` during `VERIFYING`, flips to `true` for locked teammates upon unanimous `confirmLaunchReady` (`LAUNCHED`) while remaining `false` for outsiders (`u-dion`), and increments `podsCompleted` once all teammates `confirmCompletion` (`COMPLETED`).
-6. **Ghost Recovery, Backup Promotion & Two-Sided Fairness**:
+7. **Ghost Recovery, Backup Promotion & Two-Sided Fairness**:
    - Releasing `Maya` as `'Unresponsive'` and promoting `Alicia` writes an immutable `SlotReleaseAudit`, increments `Maya`'s `ghostFlags` (`+1`), moves the Pod to `VERIFYING` for `Alicia`'s readiness check, and re-launches without double-counting `Nadia`'s `podsLaunched`.
    - Releasing `Dion` under `'Mutual withdrawal'` without a backup records an audit entry with **`0` `ghostFlags`** and reopens the slot (`RECRUITING`).
-7. **Auto-Expiry & Profile Verification**: Advances clock `+20d` to confirm `reconcileExpirations` marks stale `RECRUITING` pods `EXPIRED` without touching `LAUNCHED` pods, and verifies `updateUserProfile` updates `isCampusVerified`.
+   - Blocks releasing a teammate who has already confirmed completion.
+8. **Auto-Expiry & Profile Verification**: Advances clock `+20d` to confirm `reconcileExpirations` marks stale `RECRUITING` pods `EXPIRED` without touching `LAUNCHED` pods, and verifies `updateUserProfile` updates `isCampusVerified` while preserving omitted `resume` URLs.
+9. **6-Node Vetting Registration & Authentication**: Enforces campus email, strong password, Student ID, 3+ skills, work proof URL, CV/LinkedIn URL, shipped summary, and anti-ghosting pledge, plus sign-out and credential sign-in.
 
 ### Suite 2 — Repository Persistence & Self-Healing (`src/lib/__tests__/repository.test.ts` · 3 tests)
-1. **Seed Bootstrap & Mutation Persistence**: Verifies initial load populates clean-slate seed state and persists `save()` mutations across reloads.
-2. **Corrupted Storage Self-Healing**: Injects malformed JSON (`"{broken-json"`) and invalid object schemas (`{"wrong":true}`) into `localStorage`, verifying automatic recovery back to valid seed state.
-3. **Workspace Reset**: Confirms `reset()` restores all seeded personas and pods cleanly.
+1. **Seed Bootstrap & Mutation Persistence**: Verifies initial load populates clean-slate seed state (`competitions >= 6`, `pods >= 5`) and persists `save()` mutations across reloads.
+2. **Corrupted & Legacy Storage Self-Healing**: Injects malformed JSON (`"{broken-json"`), invalid object schemas (`{"wrong":true}`), missing `competitions` arrays, and legacy non-competition categories into `localStorage`, verifying automatic recovery back to valid seed state.
+3. **Workspace Reset**: Confirms `reset()` restores all seeded personas, competitions, and pods cleanly.
 
 ### Suite 3 — Live Production Server HTTP & Semantic HTML Audit (`src/lib/__tests__/http-render.test.ts` · 3 tests)
-Spawns an actual production `next start` server on `127.0.0.1:3291` and fetches all 10 routes (`/`, `/create`, `/my-pods`, `/profile`, `/pods/pod-gdg`, `/pods/pod-fintech`, `/pods/pod-edge-ai`, `/pods/pod-transit`, `/pods/pod-health`, `/pods/unknown-pod-id`):
+Spawns an actual production `next start` server on `127.0.0.1:3291` and fetches all 15 routes (`/`, `/login`, `/register`, `/create`, `/my-pods`, `/profile`, `/competitions/comp-gdg`, `/competitions/comp-campus-pitch`, `/competitions/unknown-comp`, `/pods/pod-gdg`, `/pods/pod-fintech`, `/pods/pod-edge-ai`, `/pods/pod-transit`, `/pods/pod-health`, `/pods/unknown-pod-id`):
 1. **HTTP 200, Landmarks & Heading Outline**: Asserts HTTP `200`, `<meta name="color-scheme" content="light dark">`, `<header>`, `<nav aria-label="Primary">`, `<main>`, `Skip to content`, and **exactly one `<h1>`** per route.
-2. **Search Semantics**: Asserts native `<search>` landmark presence on `/`.
+2. **Competitions Directory, Competition Lobby & Auth Semantics**: Asserts native `<search>` landmark, `Official`/`Community` tabs, `Post Competition`, `Open lobby`, `Host a Pod`, `Official site`, `Host first pod`, and proper `autocomplete` attributes on `/login` and `/register`.
 3. **HTML-Level Channel Gating**: Verifies `handoffLink` Discord URLs are **absent** from rendered HTML on `RECRUITING` (`pod-gdg`) and `VERIFYING` (`pod-edge-ai`) routes, and **present** on `LAUNCHED` (`pod-transit`) for locked member `Nadia`.
 
 ---

@@ -6,6 +6,7 @@ This workspace builds **Readily**: a minimal, professional lobbying and team-up 
 
 ## 1. Product Boundaries (Do Not Violate)
 
+- **Competition-Only Scope**: Strictly for time-bounded student competitions (`Hackathon`, `Case Competition`, `Datathon`, `Design & Pitch`) with real deadlines—not long-horizon academic research or open-ended casual side projects.
 - **Lobby & Launchpad, Not a Workspace**: Pods recruit for a finite window (≤28 days), lock via verifiable proof, confirm mutual readiness, unlock the external team channel, and step out of the way.
 - **Never add**: real-time chat rooms, kanban/task boards, photo-first swipe cards, social feeds, or decorative gamification.
 - **Two-Sided Credibility**: Both Hosts (`Slot 1`) and Joiners show verifiable academic/work proof and an earned Reliability Ledger.

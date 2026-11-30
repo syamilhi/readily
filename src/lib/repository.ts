@@ -1,6 +1,6 @@
 import { createSeedState } from '../data/seed.ts';
-import { reconcileExpirations } from './domain.ts';
-import type { ReadilyState } from '../types/readily.ts';
+import { GOAL_CATEGORIES, reconcileExpirations } from './domain.ts';
+import type { GoalCategory, ReadilyState } from '../types/readily.ts';
 
 export interface ReadilyRepository {
   load(): ReadilyState;
@@ -13,13 +13,26 @@ const STORAGE_KEY = 'readily_clean_slate_v1';
 function isValidStoredState(candidate: unknown): candidate is ReadilyState {
   if (!candidate || typeof candidate !== 'object') return false;
   const obj = candidate as Record<string, unknown>;
-  return (
-    typeof obj.currentUserId === 'string' &&
-    Array.isArray(obj.users) &&
-    Array.isArray(obj.pods) &&
-    Array.isArray(obj.slots) &&
-    Array.isArray(obj.applications) &&
-    Array.isArray(obj.releaseAudits)
+  if (
+    typeof obj.currentUserId !== 'string' ||
+    !Array.isArray(obj.users) ||
+    !Array.isArray(obj.competitions) ||
+    obj.competitions.length === 0 ||
+    !Array.isArray(obj.pods) ||
+    !Array.isArray(obj.slots) ||
+    !Array.isArray(obj.applications) ||
+    !Array.isArray(obj.releaseAudits)
+  ) {
+    return false;
+  }
+  return obj.pods.every(
+    (pod) =>
+      Boolean(pod) &&
+      typeof pod === 'object' &&
+      typeof (pod as { competitionId?: unknown }).competitionId === 'string' &&
+      GOAL_CATEGORIES.includes(
+        (pod as { goalCategory?: GoalCategory }).goalCategory as GoalCategory
+      )
   );
 }
 

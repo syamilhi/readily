@@ -13,9 +13,10 @@ This `docs/` directory serves as the complete architectural, product, design-sys
 | **[01 — Product & Lifecycle](./01-product-and-lifecycle.md)** | Product boundaries, core mechanics, `RECRUITING → VERIFYING → LAUNCHED → COMPLETED / EXPIRED` lifecycle, Ghost Recovery, Reliability Ledger formula, and edge-case resolutions. |
 | **[02 — Domain & Data Layer](./02-domain-and-data-layer.md)** | Layered architecture, TypeScript data schema (`src/types/readily.ts`), pure domain engine (`src/lib/domain.ts`), `ReadilyRepository` persistence & self-healing, deterministic SSR hydration, seeded personas/pods, and production Supabase/Firebase adapter guide. |
 | **[03 — Design System & Theming](./03-design-system-and-theming.md)** | Google Minimalist visual standard, full light/dark CSS custom property catalog (`src/app/globals.css`), FOUC-free `<meta name="color-scheme">` + `light-dark()` theming, typography, Material Symbols, and reusable CSS primitives. |
-| **[04 — UI Screens & Web Platform](./04-ui-screens-and-web-platform.md)** | Walkthrough of all 5 Next.js App Router screens and 13 shared components, native `<dialog>` modals with light-dismiss & CSS scroll containment, deferred `:user-invalid` + ARIA validation bridge, `<search>` landmark, and WCAG accessibility patterns. |
+| **[04 — UI Screens & Web Platform](./04-ui-screens-and-web-platform.md)** | Walkthrough of all Next.js App Router screens (`/` Competitions Directory, `/competitions/[id]` Competition Lobby, `/pods/[id]`, `/create`, `/my-pods`, `/profile`, `/login`, `/register`) and shared components, native `<dialog>` modals with light-dismiss & CSS scroll containment, deferred `:user-invalid` + ARIA validation bridge, `<search>` landmark, and WCAG accessibility patterns. |
 | **[05 — Quality Gates & Verification](./05-quality-gates-and-verification.md)** | Affordance-over-explanation UI law (`AGENTS.md`), AST copy/token scanner (`flag_ui_copy.mjs`), 3-suite automated test harness (`domain`, `repository`, live `next start` HTTP/HTML audit), and verification benchmarks. |
 | **[06 — UI Redesign & Decisions (ADR)](./06-ui-redesign-and-decisions.md)** | Complete documentation of the sidebar, avatar PodCard, and 2-column `PodDetailModal` redesign alongside the 10 Architecture & Design Decisions (`ADR-01`–`ADR-10`) explaining the reasoning behind every choice. |
+| **[07 — Strict UI & Feature Audit](./07-strict-ui-and-feature-audit.md)** | Strict code-level and screenshot-backed audit of all 16 UI, auth, privacy, and product-boundary misalignments, plus resolution log. |
 
 ---
 
@@ -64,27 +65,34 @@ readily/
     ├── context/
     │   └── ReadilyContext.tsx                                  (308 lines)   Thin React state/repository/notice provider
     ├── components/
-    │   ├── AppSidebar.tsx                                      (385 lines)   Light left sidebar + mobile swipeable drawer
-    │   ├── FormValidationBridge.tsx                            (185 lines)   :user-invalid <-> aria-invalid + live announcer
-    │   ├── MaterialIcon.tsx                                     (23 lines)   CLS-safe Material Symbols Outlined wrapper
-    │   ├── PodCard.tsx                                         (224 lines)   Avatar-based Pod card (lg Host + md member slots)
-    │   ├── PodDetailModal.tsx                                  (553 lines)   2-column Detailed Information & inline Proof modal
-    │   ├── ProofGateModal.tsx                                  (259 lines)   Native <dialog> Proof-of-Readiness modal
-    │   ├── ReleaseSlotModal.tsx                                (215 lines)   Native <dialog> Ghost Recovery & Backup modal
-    │   ├── SettingsModal.tsx                                   (118 lines)   Appearance, persona switch & workspace reset modal
-    │   ├── StatusChip.tsx                                       (87 lines)   Semantic status pills (Pod, Slot, Application)
-    │   ├── StudentCredibilityCard.tsx                          (135 lines)   Two-sided academic, link & reliability card
-    │   ├── ThemeToggle.tsx                                     (104 lines)   System-aware Light/Dark color-scheme toggle
-    │   ├── UploadFlyerModal.tsx                                (168 lines)   Competition flyer upload -> Create Pod prefill
-    │   └── UserAvatar.tsx                                      (147 lines)   Tokenized SVG portrait avatars + Host ring
+    │   ├── AppShell.tsx                                       Auth-aware shell switching sidebar vs auth header
+    │   ├── AppSidebar.tsx                                     Light left sidebar + mobile swipeable drawer
+    │   ├── CompetitionCard.tsx                                Flyer-first competition card (Official / Community)
+    │   ├── CompetitionFlyer.tsx                               Fixed-aspect competition poster (image or tokenized SVG)
+    │   ├── FormValidationBridge.tsx                           :user-invalid <-> aria-invalid + live announcer
+    │   ├── MaterialIcon.tsx                                   CLS-safe Material Symbols Outlined wrapper
+    │   ├── PodCard.tsx                                        Avatar-based Pod card (lg Host + md member slots)
+    │   ├── PodDetailModal.tsx                                 2-column Detailed Information & inline Proof modal
+    │   ├── PostCompetitionModal.tsx                           Organizer / Community competition publishing modal
+    │   ├── ProofGateModal.tsx                                 Native <dialog> Proof-of-Readiness modal
+    │   ├── ReleaseSlotModal.tsx                               Native <dialog> Ghost Recovery & Backup modal
+    │   ├── SettingsModal.tsx                                  Appearance, persona switch & workspace reset modal
+    │   ├── StatusChip.tsx                                     Semantic status pills (Pod, Slot, Application)
+    │   ├── StudentCredibilityCard.tsx                         Two-sided academic, link & reliability card
+    │   ├── ThemeToggle.tsx                                    System-aware Light/Dark color-scheme toggle
+    │   ├── TopLayerToast.tsx                                  Native popover="manual" top-layer feedback toast
+    │   └── UserAvatar.tsx                                     Tokenized SVG portrait avatars + Host ring
     └── app/
-        ├── globals.css                                         (508 lines)   Light/Dark tokens, <dialog> & form primitives
-        ├── layout.tsx                                           (49 lines)   Root HTML shell & FOUC-free color-scheme init
-        ├── page.tsx                                            (185 lines)   / — Pods Lobby (<search>, filters, 2-col grid)
-        ├── create/page.tsx                                     (601 lines)   /create — Host-driven Pod creation (2–6 slots)
-        ├── my-pods/page.tsx                                    (219 lines)   /my-pods — Hosted, Joined & Submissions views
-        ├── profile/page.tsx                                    (481 lines)   /profile — Live Credibility Card & profile form
-        └── pods/[id]/page.tsx                                  (706 lines)   /pods/[id] — Pod Workspace, Queue & Timeline
+        ├── globals.css                                        Light/Dark tokens, <dialog>, toast & form primitives
+        ├── layout.tsx                                         Root HTML shell & FOUC-free color-scheme init
+        ├── page.tsx                                           / — Two-Tier Competitions Directory (Official / Community) & Open Pods view
+        ├── competitions/[id]/page.tsx                         /competitions/[id] — Competition Lobby (flyer, rules, pods)
+        ├── create/page.tsx                                    /create — Host-driven Pod creation bound to a Competition
+        ├── login/page.tsx                                     /login — Vetted member sign-in + local preview
+        ├── register/page.tsx                                  /register — 6-node builder application & live preview
+        ├── my-pods/page.tsx                                   /my-pods — Hosted, Joined & Submissions views
+        ├── profile/page.tsx                                   /profile — Live Credibility Card & full profile form
+        └── pods/[id]/page.tsx                                 /pods/[id] — Pod Workspace, Queue & Timeline
 ```
 
 ---

@@ -48,7 +48,7 @@ const EXPLAINER_PATTERNS = [
     code: 'OE-7',
     label: 'Verbose Empty / Meta Narration',
     regex:
-      /\b(demonstrates|signed in as|demo data|test host|you are not hosting|you haven't locked|you haven&apos;t locked|explore open slots to join)\b/i,
+      /\b(demonstrates|signed in as|demo data|demo:|100% eligible|test host|you are not hosting|you haven't locked|you haven&apos;t locked|explore open slots to join)\b/i,
   },
 ];
 

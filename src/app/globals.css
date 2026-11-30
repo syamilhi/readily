@@ -344,6 +344,22 @@ body {
   outline-offset: 2px;
 }
 
+/* Top-Layer Toast Popover (renders above open <dialog> modals) */
+.top-layer-toast {
+  position: fixed;
+  inset: auto 1rem 1rem auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  z-index: 60;
+}
+
+.top-layer-toast:not(:popover-open) {
+  display: none;
+}
+
 /* Native Modal Dialogs — Top-Layer Smooth Entry/Exit & Scroll Containment */
 dialog:not(.mobile-drawer) {
   margin: auto;

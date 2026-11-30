@@ -1,8 +1,8 @@
 export type GoalCategory =
   | 'Hackathon'
   | 'Case Competition'
-  | 'Research'
-  | 'Quick Build';
+  | 'Datathon'
+  | 'Design & Pitch';
 
 export type CollaborationMode = 'Remote' | 'Hybrid' | 'On-Campus';
 
@@ -62,8 +62,31 @@ export interface UserProfile {
   reliability: ReliabilityLedger;
 }
 
+export type CompetitionTier = 'OFFICIAL' | 'COMMUNITY';
+
+export interface Competition {
+  id: string;
+  title: string;
+  organizerName: string;
+  tier: CompetitionTier;
+  category: GoalCategory;
+  summary: string;
+  mode: CollaborationMode;
+  scopeLabel: string;
+  minTeamSize: number;
+  maxTeamSize: number;
+  registrationDeadlineISO: string;
+  submissionDeadlineISO: string;
+  officialUrl: string;
+  flyerImageUrl?: string;
+  flyerVariant: 1 | 2 | 3 | 4 | 5;
+  createdByUserId: string;
+  createdAtISO: string;
+}
+
 export interface Pod {
   id: string;
+  competitionId: string;
   title: string;
   goalSummary: string;
   goalCategory: GoalCategory;
@@ -118,10 +141,28 @@ export interface ReadilyState {
   isAuthenticated?: boolean;
   credentials?: Record<string, string>;
   users: UserProfile[];
+  competitions: Competition[];
   pods: Pod[];
   slots: RoleSlot[];
   applications: SlotApplication[];
   releaseAudits: SlotReleaseAudit[];
+}
+
+export interface CreateCompetitionInput {
+  createdByUserId: string;
+  title: string;
+  organizerName: string;
+  tier: CompetitionTier;
+  category: GoalCategory;
+  summary: string;
+  mode: CollaborationMode;
+  scopeLabel: string;
+  minTeamSize: number;
+  maxTeamSize: number;
+  registrationDeadlineISO: string;
+  submissionDeadlineISO: string;
+  officialUrl: string;
+  flyerImageUrl?: string;
 }
 
 export interface OpenSlotDraft {
@@ -130,6 +171,7 @@ export interface OpenSlotDraft {
 }
 
 export interface CreatePodInput {
+  competitionId?: string;
   hostId: string;
   hostRoleTitle: string;
   hostProofLabel: string;
@@ -174,9 +216,12 @@ export interface UpdateProfileInput {
   university: string;
   major: string;
   semester: number;
+  studentId?: string;
   primaryRole: string;
   skills: string[];
   weeklyHours: string;
+  preferredMode?: CollaborationMode;
+  shippedSummary?: string;
   links: StudentLinks;
   contactHandle: string;
 }

@@ -4,15 +4,19 @@
 
 Every route renders inside `RootLayout` (`src/app/layout.tsx`), which provides the light-themed left `<AppSidebar />` (collapsing to a native swipeable `<dialog className="mobile-drawer">` on smaller viewports), `<FormValidationBridge />`, and a `<main>` landmark with a focusable `<h1 id="main-title" tabIndex={-1}>` target for the keyboard skip link.
 
-### 1.1 Pods Lobby & Detail Modal — `/` (`src/app/page.tsx` + `src/components/PodDetailModal.tsx`)
-- **Header**: Contextual title (`Pods`, `Explore Opportunities`, `History`, `Completed Pods`) paired with live tabular summary (`{filteredPods.length} pods · {recruitingCount} open`).
-- **Search & Filter Bar (`<search>` Landmark)**:
-  - Search `<input type="search">` (`Role, event, skill...`) paired on the right with the binary `Open only` checkbox control (`has-[:checked]`), and category filter pills (`All`, `Hackathon`, `Case Competition`, `Research`, `Quick Build`) underneath.
-- **2–3 Column Avatar Pod Grid (`md:grid-cols-2 xl:grid-cols-3`)**:
-  - Each `<PodCard>` displays status/category chips, countdown, title, 2-line summary, compact Host/campus/eligibility line, and **horizontal circular avatar slots** (`w-14 h-14` ringed Host avatar + `w-10 h-10` member avatars + dashed `+` placeholders for open roles).
-  - Clicking `View details` / `Open pod` (or any card title / open `+` slot) opens the **2-Column `<PodDetailModal>`** featuring Event + countdown, full description, Eligibility & commitment, the 3-stage **Readiness Roadmap**, numbered **Role-Locked Pod** slots with inline `Apply with proof` URL submission, and contextual footer actions (`Confirm Ready`, `WhatsApp / Channel`, `Close`).
+### 1.1 Two-Tier Competitions Directory & Pod Views — `/` (`src/app/page.tsx`)
+- **Default View (`Competitions`)**:
+  - **Header**: `Competitions` `<h1>` paired with live tabular summary (`{count} competitions · {openPods} open pods`) and `Official` / `Community` tablist (`/?tier=community`) separating verified organizer listings from student-submitted regional/unlisted events.
+  - **Search & Filter Bar (`<search>` Landmark)**: Pill-shaped search (`Competition, organizer, category...`), competition category filter pills (`All`, `Hackathon`, `Case Competition`, `Datathon`, `Design & Pitch`), and `With open pods` toggle.
+  - **Symmetric Full-Width Horizontal List (`space-y-4`)**: Each `<CompetitionCard>` uses a 3-zone layout with generous whitespace: Left framed `16:10` `<CompetitionFlyer>` stage (uploaded poster or clean geometric monogram emblem, zero duplicated title), Center identity/status/summary + bold tabular `open pods` / `open seats` metrics, and Right hairline-divided rail with organizer, date range, category/scope chips, and aligned `Open lobby` CTA linking to `/competitions/[id]`.
+- **Pod Views (`/?view=open`, `/?view=history`, `/?view=completed`)**:
+  - Render the 2–3 column avatar `<PodCard>` grid with clickable competition `eventTag` links to `/competitions/[id]` and the 2-column `<PodDetailModal>`.
 
-### 1.2 Pod Workspace — `/pods/[id]` (`src/app/pods/[id]/page.tsx`)
+### 1.2 Competition Lobby — `/competitions/[id]` (`src/app/competitions/[id]/page.tsx`)
+- **Split Competition Header**: `16:10` `<CompetitionFlyer>` on the left; `Verified organizer` / `Community` badge, category, mode, organizer name, title (`<h1>`), scope summary, team size range (`Team min–max`), registration & submission dates, primary **`Host a Pod`** CTA (`/create?competitionId=${id}`), and external **`Official site`** link (`officialUrl`) on the right.
+- **Scoped Pod Grid**: Lists all Role-Locked Pods recruiting or launched for this competition with an `Open only` toggle, `<PodCard>` grid, `<PodDetailModal>`, and a clean empty state (`No pods yet` → **`Host first pod`**).
+
+### 1.3 Pod Workspace — `/pods/[id]` (`src/app/pods/[id]/page.tsx`)
 Adapts cleanly across all 5 Pod lifecycle states without tutorial prose:
 - **Top Launch / Channel / Wrap-Up Bar**:
   - `RECRUITING` / `EXPIRED` / Outsider view: Silent `lock` icon + `Channel · Members only` + tabular `X/Y locked`.
@@ -24,20 +28,21 @@ Adapts cleanly across all 5 Pod lifecycle states without tutorial prose:
   - **Inline Host Review Queue**: Displays `PENDING` and `BACKUP` submissions directly beneath each slot with the applicant's `<StudentCredibilityCard compact />`, clickable `https://` proof link, role note, and `Accept & lock` / `Backup` / `Decline` controls.
 - **Audit Timeline**: Renders only when `podAudits.length > 0`, listing immutable `SlotReleaseAudit` entries (role, released member, reason chip, promoted Backup, and date).
 
-### 1.3 Create Pod — `/create` (`src/app/create/page.tsx`)
-- Single-column `<form>` divided into three thin-bordered cards:
-  1. **`Trajectory`**: `Pod title *`, `Category *` (4 radio pills), `Event tag`, `Scope *` (`<textarea>` with live `X/260` tabular counter), `Mode *` (3 radio pills), and `Commitment *`.
-  2. **`Window & channel`**: `Recruit window (days) *` (`1..28`), `Target deadline *` (`type="date"`), and `Team channel URL *` (`lock` `Unlocks at launch`).
-  3. **`Slots`**: Pre-locked `Slot 1` (`Locked · Host` with Host's verified university & Reliability Badge) + dynamic open `Slots 2..6` (`Add slot` / `Remove Slot N`).
+### 1.4 Create Pod — `/create` (`src/app/create/page.tsx`)
+- Single-column `<form>` divided into four thin-bordered cards:
+  1. **`Competition`**: Grouped `<select>` (`Official competitions` / `Community / unlisted`, pre-filled when routed from `/competitions/[id]` via `?competitionId=...`) displaying inherited Category, Mode, Team size bounds (`minTeamSize..maxTeamSize`), and a `View lobby` link.
+  2. **`Trajectory`**: `Pod title *`, `Commitment *`, and `Scope *` (`<textarea>` with live `X/260` tabular counter); Category, Event tag, and Mode are inherited automatically from the selected Competition.
+  3. **`Window & channel`**: `Recruit window (days) *` (`1..28`), `Target deadline *` (`type="date"`, defaulted to the competition's submission deadline), and `Team channel URL *` (`lock` `Unlocks at launch`).
+  4. **`Slots`**: Pre-locked `Slot 1` (`Locked · Host` with Host's verified university & Reliability Badge) + dynamic open `Slots 2..maxTeamSize` (`Add slot` / `Remove Slot N` bounded by the competition's team size limits).
 - Valid submissions create the Pod and route immediately to `/pods/${podId}`.
 
-### 1.4 My Pods — `/my-pods` (`src/app/my-pods/page.tsx`)
+### 1.5 My Pods — `/my-pods` (`src/app/my-pods/page.tsx`)
 - Three scannable sections with inline tabular counts:
   1. **`Hosted`**: Pods led by `currentUser`.
   2. **`Joined`**: External Pods where `currentUser` occupies a locked slot.
   3. **`Submissions`**: Every `SlotApplication` by `currentUser` with status chip, proof link, date, and 1-click `Withdraw` for `PENDING` / `BACKUP` entries.
 
-### 1.5 Credible Profile — `/profile` (`src/app/profile/page.tsx`)
+### 1.6 Credible Profile — `/profile` (`src/app/profile/page.tsx`)
 - Top **`Credibility card`** live preview (`<StudentCredibilityCard canViewContact />`) updating in real time as form fields change, paired with a **`Reset workspace`** button to restore clean seed state.
 - Editable **`Identity`** (`Full name`, `Campus email` with live `Verified` / `Unverified` domain indicator, `University`, `Major`, `Semester`, `Primary role`, `Weekly availability`, comma-separated `Skills`) and **`Work & contact`** (`GitHub`, `Figma`, `Behance`, `Portfolio`, `LinkedIn`, and gated `Direct contact`).
 
@@ -47,11 +52,13 @@ Adapts cleanly across all 5 Pod lifecycle states without tutorial prose:
 
 | Component | Key Craft & Props |
 | :--- | :--- |
-| **`AppSidebar.tsx`** | Fixed light left sidebar (`w-60`) + swipeable mobile `<dialog class="mobile-drawer">`, stacked `+ New Pod` and `Upload Flyer` CTAs, 5 view links with live action badge on `My Pods`, user profile footer, and transient `role="status"` toast. |
-| **`PodCard.tsx`** | Decluttered card with status/category chips, countdown, Host/campus/eligibility metadata line, horizontal circular avatar slots (`w-14` ringed Host + `w-10` peers + dashed `+` open slots), and `View details >` / `Open pod >` action. |
-| **`PodDetailModal.tsx`** | Centered wide (`48rem`) 2-column `<dialog>`: Left column shows Event + countdown, description, Eligibility, and 3-stage Readiness Roadmap; Right column shows numbered Role-Locked slots with inline `Apply with proof` submission and Host review controls. |
+| **`AppSidebar.tsx`** | Fixed light left sidebar (`w-60`) + swipeable mobile `<dialog class="mobile-drawer">`, stacked `+ New Pod` and `Post Competition` CTAs, 5 view links (`Competitions`, `Open Pods`, `My Pods`, `History`, `Completed Pods`) with live action badge on `My Pods`, user profile footer, and top-layer `TopLayerToast`. |
+| **`CompetitionFlyer.tsx`** | Fixed-aspect (`16:9` / `16:10`) competition poster frame rendering either an uploaded poster image (`flyerImageUrl`) or a zero-gradient tokenized editorial SVG poster (`var(--av-bg-1..5)`). |
+| **`CompetitionCard.tsx`** | Flyer-first card for `/` showing `Official`/`Community` badge, mode, registration countdown, title, 2-line summary, live `open pods · open seats` count, and `Open lobby` CTA. |
+| **`PostCompetitionModal.tsx`** | Native wide `<dialog>` enabling Organizers (`Official organizer`) or students (`Community / unlisted`) to publish a competition with optional real poster image upload, team-size caps, deadlines, and `https://` official URL, routing straight to `/competitions/${id}`. |
+| **`PodCard.tsx`** | Decluttered card with status/category chips, countdown, clickable competition link, Host/campus/reliability metadata line, horizontal circular avatar slots (`w-14` ringed Host + `w-10` peers + dashed `+` open slots), and `View details >` / `Open pod >` action. |
+| **`PodDetailModal.tsx`** | Centered wide (`48rem`) 2-column `<dialog>`: Left column shows clickable Event + countdown, description, Host & pace, and 3-stage Launchpad flow; Right column shows numbered Role-Locked slots with inline `Submit proof` and Host review controls. |
 | **`UserAvatar.tsx`** | Deterministic, tokenized SVG portrait avatars (`xs`, `sm`, `md`, `lg`) with optional `ring="host"` highlight and zero hardcoded hex colors in TSX. |
-| **`UploadFlyerModal.tsx`** | Native `<dialog>` accepting competition poster images/PDFs, inferring event names, and pre-populating `/create?event=...&category=...`. |
 | **`SettingsModal.tsx`** | Native `<dialog>` triggered from the sidebar footer gear button, housing `ThemeToggle`, active persona switcher, `Reset workspace`, and `Edit profile`. |
 | **`StudentCredibilityCard.tsx`** | Renders portrait avatar, name, campus verification badge, semester, role/major/hours, earned Reliability Ledger (`New` vs `${score}%` + ghost flag chip), external work-link pills, and gated contact state. |
 | **`ProofGateModal.tsx`** | Standalone native `<dialog>` modal used on `/pods/[id]` full-page workspace for Proof-of-Readiness submissions. |

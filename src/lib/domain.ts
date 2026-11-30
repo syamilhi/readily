@@ -1,5 +1,8 @@
 import type {
   CollaborationMode,
+  Competition,
+  CompetitionTier,
+  CreateCompetitionInput,
   CreatePodInput,
   DomainResult,
   GoalCategory,
@@ -19,11 +22,16 @@ import type {
   UserProfile,
 } from '../types/readily.ts';
 
+export const COMPETITION_TIERS: readonly CompetitionTier[] = [
+  'OFFICIAL',
+  'COMMUNITY',
+];
+
 export const GOAL_CATEGORIES: readonly GoalCategory[] = [
   'Hackathon',
   'Case Competition',
-  'Research',
-  'Quick Build',
+  'Datathon',
+  'Design & Pitch',
 ];
 
 export const COLLABORATION_MODES: readonly CollaborationMode[] = [
@@ -213,6 +221,133 @@ export function reconcileExpirations(
   return changed ? { ...state, pods } : state;
 }
 
+export function createCompetition(
+  state: ReadilyState,
+  input: CreateCompetitionInput,
+  nowISO: string = new Date().toISOString()
+): DomainResult<{ competitionId: string }> {
+  const creator = state.users.find((u) => u.id === input.createdByUserId);
+  if (!creator) return { ok: false, error: 'Account not found.' };
+
+  const title = input.title.trim();
+  if (title.length < 4 || title.length > 80) {
+    return {
+      ok: false,
+      error: 'Enter a competition title between 4 and 80 characters.',
+    };
+  }
+
+  const organizerName = input.organizerName.trim();
+  if (organizerName.length < 2 || organizerName.length > 60) {
+    return {
+      ok: false,
+      error: 'Enter an organizer name between 2 and 60 characters.',
+    };
+  }
+
+  if (!COMPETITION_TIERS.includes(input.tier)) {
+    return { ok: false, error: 'Select a valid listing tier.' };
+  }
+
+  if (!GOAL_CATEGORIES.includes(input.category)) {
+    return { ok: false, error: 'Select a valid competition category.' };
+  }
+
+  const summary = input.summary.trim();
+  if (summary.length < 12 || summary.length > 240) {
+    return {
+      ok: false,
+      error: 'Enter a competition summary between 12 and 240 characters.',
+    };
+  }
+
+  if (
+    !Number.isInteger(input.minTeamSize) ||
+    !Number.isInteger(input.maxTeamSize) ||
+    input.minTeamSize < MIN_SLOTS ||
+    input.maxTeamSize > MAX_SLOTS ||
+    input.minTeamSize > input.maxTeamSize
+  ) {
+    return {
+      ok: false,
+      error: `Team size must be between ${MIN_SLOTS} and ${MAX_SLOTS} members.`,
+    };
+  }
+
+  const nowMs = Date.parse(nowISO);
+  const regMs = Date.parse(input.registrationDeadlineISO);
+  const subMs = Date.parse(input.submissionDeadlineISO);
+  if (Number.isNaN(regMs) || regMs <= nowMs) {
+    return {
+      ok: false,
+      error: 'Registration deadline must be a future date.',
+    };
+  }
+  if (Number.isNaN(subMs) || subMs < regMs) {
+    return {
+      ok: false,
+      error: 'Submission deadline must be on or after registration close.',
+    };
+  }
+
+  if (!isValidHttpsUrl(input.officialUrl)) {
+    return {
+      ok: false,
+      error: 'Enter a valid https:// official competition or info URL.',
+    };
+  }
+
+  let flyerImageUrl: string | undefined;
+  if (input.flyerImageUrl && input.flyerImageUrl.trim()) {
+    const rawFlyer = input.flyerImageUrl.trim();
+    if (rawFlyer.startsWith('data:image/') || isValidHttpsUrl(rawFlyer)) {
+      flyerImageUrl = rawFlyer;
+    } else {
+      return {
+        ok: false,
+        error: 'Flyer must be an uploaded image or valid https:// URL.',
+      };
+    }
+  }
+
+  const competitionId = makeId('comp');
+  const variant = (((state.competitions.length % 5) + 1) as
+    | 1
+    | 2
+    | 3
+    | 4
+    | 5);
+
+  const newCompetition: Competition = {
+    id: competitionId,
+    title,
+    organizerName,
+    tier: input.tier,
+    category: input.category,
+    summary,
+    mode: input.mode,
+    scopeLabel: input.scopeLabel.trim() || 'Open · University',
+    minTeamSize: input.minTeamSize,
+    maxTeamSize: input.maxTeamSize,
+    registrationDeadlineISO: new Date(regMs).toISOString(),
+    submissionDeadlineISO: new Date(subMs).toISOString(),
+    officialUrl: input.officialUrl.trim(),
+    flyerImageUrl,
+    flyerVariant: variant,
+    createdByUserId: input.createdByUserId,
+    createdAtISO: nowISO,
+  };
+
+  return {
+    ok: true,
+    data: { competitionId },
+    state: {
+      ...state,
+      competitions: [newCompetition, ...state.competitions],
+    },
+  };
+}
+
 export function createPod(
   state: ReadilyState,
   input: CreatePodInput,
@@ -220,6 +355,14 @@ export function createPod(
 ): DomainResult<{ podId: string }> {
   const host = state.users.find((u) => u.id === input.hostId);
   if (!host) return { ok: false, error: 'Host profile not found.' };
+
+  let linkedComp: Competition | undefined;
+  if (input.competitionId) {
+    linkedComp = state.competitions.find((c) => c.id === input.competitionId);
+    if (!linkedComp) {
+      return { ok: false, error: 'Selected competition not found.' };
+    }
+  }
 
   const title = input.title.trim();
   if (title.length < 4 || title.length > 90) {
@@ -239,11 +382,13 @@ export function createPod(
     return { ok: false, error: 'Enter your locked Slot 1 role title.' };
   }
 
+  const minAllowed = linkedComp ? linkedComp.minTeamSize : MIN_SLOTS;
+  const maxAllowed = linkedComp ? linkedComp.maxTeamSize : MAX_SLOTS;
   const totalSlots = 1 + input.openSlots.length;
-  if (totalSlots < MIN_SLOTS || totalSlots > MAX_SLOTS) {
+  if (totalSlots < minAllowed || totalSlots > maxAllowed) {
     return {
       ok: false,
-      error: `Pods must define between ${MIN_SLOTS} and ${MAX_SLOTS} role slots.`,
+      error: `Pods for this competition require ${minAllowed}–${maxAllowed} role slots.`,
     };
   }
 
@@ -255,6 +400,14 @@ export function createPod(
         error: `Complete role title and required proof for Slot ${i + 2}.`,
       };
     }
+  }
+
+  const effectiveCategory = linkedComp ? linkedComp.category : input.goalCategory;
+  if (!GOAL_CATEGORIES.includes(effectiveCategory)) {
+    return {
+      ok: false,
+      error: 'Select a valid competition category.',
+    };
   }
 
   if (
@@ -277,7 +430,9 @@ export function createPod(
 
   const nowMs = Date.parse(nowISO);
   const recruitExpiresMs = nowMs + input.recruitWindowDays * DAY_MS;
-  const deadlineMs = Date.parse(input.deadlineISO);
+  const rawDeadlineISO =
+    input.deadlineISO || linkedComp?.submissionDeadlineISO || '';
+  const deadlineMs = Date.parse(rawDeadlineISO);
   if (Number.isNaN(deadlineMs) || deadlineMs <= nowMs) {
     return { ok: false, error: 'Target deadline must be a future date.' };
   }
@@ -286,12 +441,15 @@ export function createPod(
   const podId = makeId('pod');
   const newPod: Pod = {
     id: podId,
+    competitionId: linkedComp ? linkedComp.id : state.competitions[0]?.id ?? 'comp-community',
     title,
     goalSummary,
-    goalCategory: input.goalCategory,
-    eventTag: input.eventTag.trim() || input.goalCategory,
+    goalCategory: effectiveCategory,
+    eventTag: linkedComp
+      ? linkedComp.title
+      : input.eventTag.trim() || effectiveCategory,
     hostId: input.hostId,
-    mode: input.mode,
+    mode: linkedComp ? linkedComp.mode : input.mode,
     commitment: input.commitment.trim() || '10 hrs/wk',
     createdAtISO: nowISO,
     recruitExpiresISO: new Date(effectiveRecruitMs).toISOString(),
@@ -668,6 +826,12 @@ export function releaseSlot(
   if (slot.isHostSlot) {
     return { ok: false, error: 'Host Slot 1 cannot be released.' };
   }
+  if (slot.completionConfirmed) {
+    return {
+      ok: false,
+      error: 'Cannot release a member who already confirmed completion.',
+    };
+  }
 
   const releasedUserId = slot.lockedUserId;
   let promotedApp: SlotApplication | undefined;
@@ -908,7 +1072,8 @@ export function updateUserProfile(
     'resume',
   ];
   for (const key of linkKeys) {
-    const raw = input.links[key]?.trim();
+    const hasKey = Object.prototype.hasOwnProperty.call(input.links, key);
+    const raw = hasKey ? input.links[key]?.trim() : existing.links[key]?.trim();
     if (!raw) continue;
     if (!isValidHttpsUrl(raw)) {
       return {
@@ -918,6 +1083,30 @@ export function updateUserProfile(
     }
     cleanedLinks[key] = raw;
   }
+
+  const nextShippedSummary =
+    input.shippedSummary !== undefined
+      ? input.shippedSummary.trim() || undefined
+      : existing.shippedSummary;
+  if (
+    nextShippedSummary &&
+    nextShippedSummary.length > MAX_SHIPPED_SUMMARY
+  ) {
+    return {
+      ok: false,
+      error: `Shipped summary cannot exceed ${MAX_SHIPPED_SUMMARY} characters.`,
+    };
+  }
+
+  const nextStudentId =
+    input.studentId !== undefined
+      ? input.studentId.trim() || undefined
+      : existing.studentId;
+  const nextPreferredMode =
+    input.preferredMode !== undefined &&
+    COLLABORATION_MODES.includes(input.preferredMode)
+      ? input.preferredMode
+      : existing.preferredMode;
 
   const semester = Math.max(1, Math.min(14, Math.round(input.semester || 1)));
   const skills = input.skills
@@ -940,9 +1129,12 @@ export function updateUserProfile(
               university: input.university.trim() || u.university,
               major: input.major.trim() || u.major,
               semester,
+              studentId: nextStudentId,
               primaryRole: input.primaryRole.trim() || u.primaryRole,
               skills: skills.length > 0 ? skills : u.skills,
               weeklyHours: input.weeklyHours.trim() || u.weeklyHours,
+              preferredMode: nextPreferredMode,
+              shippedSummary: nextShippedSummary,
               links: cleanedLinks,
               contactHandle: input.contactHandle.trim() || u.contactHandle,
             }

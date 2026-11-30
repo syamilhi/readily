@@ -1,23 +1,17 @@
 'use client';
 
-import React, { Suspense, useEffect, useId, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useId, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useReadily } from '@/context/ReadilyContext';
 import { SSR_ANCHOR_DATE } from '@/data/seed';
 import {
-  COLLABORATION_MODES,
-  GOAL_CATEGORIES,
   isValidHttpsUrl,
   MAX_RECRUIT_WINDOW_DAYS,
   MAX_SLOTS,
   MIN_SLOTS,
 } from '@/lib/domain';
-import type {
-  CollaborationMode,
-  GoalCategory,
-  OpenSlotDraft,
-} from '@/types/readily';
+import type { OpenSlotDraft } from '@/types/readily';
 import { MaterialIcon } from '@/components/MaterialIcon';
 import { StatusChip } from '@/components/StatusChip';
 import { ReliabilityBadge } from '@/components/StudentCredibilityCard';
@@ -27,45 +21,71 @@ function defaultFutureDateInput(baseMs: number, daysAhead: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-function FlyerPrefillSync({
+function CompetitionPrefillSync({
   onPrefill,
 }: {
-  onPrefill: (event: string | null, cat: GoalCategory | null) => void;
+  onPrefill: (compId: string) => void;
 }) {
   const searchParams = useSearchParams();
-  const ev = searchParams?.get('event') ?? null;
-  const rawCat = searchParams?.get('category');
+  const compId = searchParams?.get('competitionId') ?? null;
   useEffect(() => {
-    const validCat = GOAL_CATEGORIES.includes(rawCat as GoalCategory)
-      ? (rawCat as GoalCategory)
-      : null;
-    onPrefill(ev, validCat);
-  }, [ev, rawCat, onPrefill]);
+    if (compId) onPrefill(compId);
+  }, [compId, onPrefill]);
   return null;
 }
 
 export default function CreatePodPage() {
   const router = useRouter();
-  const { currentUser, handleCreatePod } = useReadily();
+  const { state, currentUser, isAuthenticated, handleCreatePod } = useReadily();
   const baseId = useId();
 
+  const [competitionId, setCompetitionId] = useState<string>(
+    () => state.competitions[0]?.id ?? ''
+  );
+  const selectedCompetition =
+    state.competitions.find((c) => c.id === competitionId) ??
+    state.competitions[0];
+
   const [title, setTitle] = useState('');
-  const [goalCategory, setGoalCategory] = useState<GoalCategory>('Hackathon');
-  const [eventTag, setEventTag] = useState('');
   const [goalSummary, setGoalSummary] = useState('');
-  const [mode, setMode] = useState<CollaborationMode>('Hybrid');
   const [commitment, setCommitment] = useState('12 hrs/wk');
   const [recruitWindowDays, setRecruitWindowDays] = useState(14);
   const [deadlineDate, setDeadlineDate] = useState(() =>
-    defaultFutureDateInput(SSR_ANCHOR_DATE.getTime(), 21)
+    selectedCompetition
+      ? selectedCompetition.submissionDeadlineISO.slice(0, 10)
+      : defaultFutureDateInput(SSR_ANCHOR_DATE.getTime(), 21)
   );
   const [deadlineEdited, setDeadlineEdited] = useState(false);
 
+  const handlePrefillCompetition = useCallback(
+    (id: string) => {
+      if (state.competitions.some((c) => c.id === id)) {
+        setCompetitionId(id);
+        setDeadlineEdited(false);
+      }
+    },
+    [state.competitions]
+  );
+
   useEffect(() => {
+    if (!selectedCompetition) return;
     if (!deadlineEdited) {
-      setDeadlineDate(defaultFutureDateInput(Date.now(), 21));
+      setDeadlineDate(selectedCompetition.submissionDeadlineISO.slice(0, 10));
     }
-  }, [deadlineEdited]);
+    setOpenSlots((prev) => {
+      const minOpen = Math.max(1, selectedCompetition.minTeamSize - 1);
+      const maxOpen = Math.max(1, selectedCompetition.maxTeamSize - 1);
+      if (prev.length > maxOpen) return prev.slice(0, maxOpen);
+      if (prev.length < minOpen) {
+        const extra = Array.from({ length: minOpen - prev.length }, () => ({
+          roleTitle: '',
+          requiredProofLabel: '',
+        }));
+        return [...prev, ...extra];
+      }
+      return prev;
+    });
+  }, [selectedCompetition, deadlineEdited]);
   const [handoffLink, setHandoffLink] = useState('');
 
   const [hostRoleTitle, setHostRoleTitle] = useState(currentUser.primaryRole);
@@ -78,10 +98,12 @@ export default function CreatePodPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const minSlotsAllowed = selectedCompetition?.minTeamSize ?? MIN_SLOTS;
+  const maxSlotsAllowed = selectedCompetition?.maxTeamSize ?? MAX_SLOTS;
   const totalSlots = 1 + openSlots.length;
 
   const addOpenSlot = () => {
-    if (totalSlots >= MAX_SLOTS) return;
+    if (totalSlots >= maxSlotsAllowed) return;
     setOpenSlots((prev) => [
       ...prev,
       { roleTitle: '', requiredProofLabel: '' },
@@ -89,7 +111,7 @@ export default function CreatePodPage() {
   };
 
   const removeOpenSlot = (idx: number) => {
-    if (totalSlots <= MIN_SLOTS) return;
+    if (totalSlots <= minSlotsAllowed) return;
     setOpenSlots((prev) => prev.filter((_, i) => i !== idx));
   };
 
@@ -131,13 +153,14 @@ export default function CreatePodPage() {
 
     setSubmitting(true);
     const res = handleCreatePod({
+      competitionId: selectedCompetition?.id,
       hostRoleTitle,
       hostProofLabel,
       title,
       goalSummary,
-      goalCategory,
-      eventTag,
-      mode,
+      goalCategory: selectedCompetition?.category ?? 'Hackathon',
+      eventTag: selectedCompetition?.title ?? '',
+      mode: selectedCompetition?.mode ?? 'Hybrid',
       commitment,
       recruitWindowDays,
       deadlineISO,
@@ -154,15 +177,38 @@ export default function CreatePodPage() {
     router.push(`/pods/${res.data.podId}`);
   };
 
+  if (!isAuthenticated) {
+    return (
+      <div className="mx-auto max-w-xl space-y-4">
+        <h1
+          id="main-title"
+          tabIndex={-1}
+          className="text-2xl font-medium tracking-tight text-[var(--text)]"
+        >
+          New pod
+        </h1>
+        <div className="g-card flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-xs text-[var(--text-secondary)]">
+          <span>Sign in to publish a pod</span>
+          <div className="flex items-center gap-2">
+            <Link href="/login" className="g-btn-secondary px-3.5 py-1 text-xs">
+              Sign in
+            </Link>
+            <Link href="/register" className="g-btn-primary px-3.5 py-1 text-xs">
+              Apply
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const officialComps = state.competitions.filter((c) => c.tier === 'OFFICIAL');
+  const communityComps = state.competitions.filter((c) => c.tier === 'COMMUNITY');
+
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <Suspense fallback={null}>
-        <FlyerPrefillSync
-          onPrefill={(ev, cat) => {
-            if (ev) setEventTag((curr) => curr || ev);
-            if (cat) setGoalCategory(cat);
-          }}
-        />
+        <CompetitionPrefillSync onPrefill={handlePrefillCompetition} />
       </Suspense>
       <div className="flex items-baseline justify-between gap-2">
         <h1
@@ -173,83 +219,144 @@ export default function CreatePodPage() {
           New pod
         </h1>
         <span className="font-mono-tabular text-xs text-[var(--text-secondary)]">
-          {totalSlots}/{MAX_SLOTS} slots
+          {totalSlots}/{maxSlotsAllowed} slots
         </span>
       </div>
 
       <form onSubmit={onSubmit} className="space-y-5" noValidate>
+        {/* Competition Binding */}
+        <section className="g-card space-y-4 p-5">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="text-base font-medium tracking-tight text-[var(--text)]">
+              Competition
+            </h2>
+            {selectedCompetition ? (
+              <StatusChip
+                label={
+                  selectedCompetition.tier === 'OFFICIAL'
+                    ? 'Verified organizer'
+                    : 'Community'
+                }
+                tone={selectedCompetition.tier === 'OFFICIAL' ? 'ok' : 'neutral'}
+                icon={
+                  selectedCompetition.tier === 'OFFICIAL'
+                    ? 'verified'
+                    : 'public'
+                }
+              />
+            ) : null}
+          </div>
+
+          <div>
+            <label
+              htmlFor={`${baseId}-comp`}
+              className="block text-xs font-medium text-[var(--text)]"
+            >
+              Target competition *
+            </label>
+            <select
+              id={`${baseId}-comp`}
+              name="competitionId"
+              value={competitionId}
+              onChange={(e) => {
+                setCompetitionId(e.target.value);
+                setDeadlineEdited(false);
+              }}
+              className="g-input mt-1.5 px-3 py-2 text-sm"
+            >
+              {officialComps.length > 0 ? (
+                <optgroup label="Official competitions">
+                  {officialComps.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.title} ({c.category} · Team {c.minTeamSize}–
+                      {c.maxTeamSize})
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
+              {communityComps.length > 0 ? (
+                <optgroup label="Community / unlisted">
+                  {communityComps.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.title} ({c.category} · Team {c.minTeamSize}–
+                      {c.maxTeamSize})
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
+            </select>
+          </div>
+
+          {selectedCompetition ? (
+            <div className="g-card-subtle flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs text-[var(--text-secondary)]">
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusChip label={selectedCompetition.category} tone="neutral" />
+                <span>{selectedCompetition.mode}</span>
+                <span>·</span>
+                <span className="font-mono-tabular">
+                  Team {selectedCompetition.minTeamSize}–
+                  {selectedCompetition.maxTeamSize}
+                </span>
+              </div>
+              <Link
+                href={`/competitions/${selectedCompetition.id}`}
+                className="font-medium text-[var(--accent)] hover:underline"
+              >
+                View lobby
+              </Link>
+            </div>
+          ) : null}
+        </section>
+
         {/* Trajectory */}
         <section className="g-card space-y-4 p-5">
           <h2 className="text-base font-medium tracking-tight text-[var(--text)]">
             Trajectory
           </h2>
 
-          <div>
-            <label
-              htmlFor={`${baseId}-title`}
-              className="block text-xs font-medium text-[var(--text)]"
-            >
-              Pod title *
-            </label>
-            <input
-              id={`${baseId}-title`}
-              name="title"
-              type="text"
-              required
-              minLength={4}
-              maxLength={90}
-              placeholder="Offline-First Triage Assistant"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              data-error={`${baseId}-title-err`}
-              className="g-input mt-1.5 px-3 py-2 text-sm"
-            />
-            <div id={`${baseId}-title-err`} className="field-error-msg">
-              <MaterialIcon name="error" size={14} />
-              <span>Enter 4–90 characters.</span>
-            </div>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <fieldset>
-              <legend className="text-xs font-medium text-[var(--text)]">
-                Category *
-              </legend>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {GOAL_CATEGORIES.map((cat) => (
-                  <label
-                    key={cat}
-                    className="cursor-pointer rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)] has-[:checked]:border-[var(--accent-border)] has-[:checked]:bg-[var(--accent-tint)] has-[:checked]:text-[var(--accent-tint-text)]"
-                  >
-                    <input
-                      type="radio"
-                      name="goalCategory"
-                      value={cat}
-                      checked={goalCategory === cat}
-                      onChange={() => setGoalCategory(cat)}
-                      className="visually-hidden"
-                    />
-                    <span>{cat}</span>
-                  </label>
-                ))}
+          <div className="grid gap-4 sm:grid-cols-[1fr_180px]">
+            <div>
+              <label
+                htmlFor={`${baseId}-title`}
+                className="block text-xs font-medium text-[var(--text)]"
+              >
+                Pod title *
+              </label>
+              <input
+                id={`${baseId}-title`}
+                name="title"
+                type="text"
+                required
+                minLength={4}
+                maxLength={90}
+                placeholder="Offline-First Triage Assistant"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                data-error={`${baseId}-title-err`}
+                className="g-input mt-1.5 px-3 py-2 text-sm"
+              />
+              <div id={`${baseId}-title-err`} className="field-error-msg">
+                <MaterialIcon name="error" size={14} />
+                <span>Enter 4–90 characters.</span>
               </div>
-            </fieldset>
+            </div>
 
             <div>
               <label
-                htmlFor={`${baseId}-event`}
+                htmlFor={`${baseId}-commitment`}
                 className="block text-xs font-medium text-[var(--text)]"
               >
-                Event tag
+                Commitment *
               </label>
               <input
-                id={`${baseId}-event`}
-                name="eventTag"
+                id={`${baseId}-commitment`}
+                name="commitment"
                 type="text"
-                maxLength={50}
-                placeholder="GDG Hackfest 2026"
-                value={eventTag}
-                onChange={(e) => setEventTag(e.target.value)}
+                required
+                maxLength={32}
+                placeholder="12 hrs/wk"
+                value={commitment}
+                onChange={(e) => setCommitment(e.target.value)}
                 className="g-input mt-1.5 px-3 py-2 text-sm"
               />
             </div>
@@ -283,52 +390,6 @@ export default function CreatePodPage() {
             <div id={`${baseId}-summary-err`} className="field-error-msg">
               <MaterialIcon name="error" size={14} />
               <span>Enter 12–260 characters.</span>
-            </div>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <fieldset>
-              <legend className="text-xs font-medium text-[var(--text)]">
-                Mode *
-              </legend>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {COLLABORATION_MODES.map((m) => (
-                  <label
-                    key={m}
-                    className="cursor-pointer rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)] has-[:checked]:border-[var(--accent-border)] has-[:checked]:bg-[var(--accent-tint)] has-[:checked]:text-[var(--accent-tint-text)]"
-                  >
-                    <input
-                      type="radio"
-                      name="mode"
-                      value={m}
-                      checked={mode === m}
-                      onChange={() => setMode(m)}
-                      className="visually-hidden"
-                    />
-                    <span>{m}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-
-            <div>
-              <label
-                htmlFor={`${baseId}-commitment`}
-                className="block text-xs font-medium text-[var(--text)]"
-              >
-                Commitment *
-              </label>
-              <input
-                id={`${baseId}-commitment`}
-                name="commitment"
-                type="text"
-                required
-                maxLength={32}
-                placeholder="12 hrs/wk"
-                value={commitment}
-                onChange={(e) => setCommitment(e.target.value)}
-                className="g-input mt-1.5 px-3 py-2 text-sm"
-              />
             </div>
           </div>
         </section>
@@ -445,7 +506,7 @@ export default function CreatePodPage() {
             <button
               type="button"
               onClick={addOpenSlot}
-              disabled={totalSlots >= MAX_SLOTS}
+              disabled={totalSlots >= maxSlotsAllowed}
               className="g-btn-secondary px-3 py-1 text-xs"
             >
               <MaterialIcon name="add" size={15} />
@@ -532,7 +593,7 @@ export default function CreatePodPage() {
                         icon="lock_open"
                       />
                     </div>
-                    {totalSlots > MIN_SLOTS ? (
+                    {totalSlots > minSlotsAllowed ? (
                       <button
                         type="button"
                         onClick={() => removeOpenSlot(idx)}

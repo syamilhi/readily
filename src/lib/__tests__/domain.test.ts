@@ -8,6 +8,7 @@ import {
   computeReliabilityScore,
   confirmCompletion,
   confirmLaunchReady,
+  createCompetition,
   createPod,
   isCampusEmail,
   isValidHttpsUrl,
@@ -47,19 +48,147 @@ describe('Readily Domain Engine', () => {
     assert.equal(computeReliabilityScore(0, 2), 0);
   });
 
+  it('creates Official and Community competitions and enforces team-size bounds on linked pods', () => {
+    const seed = createSeedState(FIXED_NOW);
+
+    // Rejects non-https officialUrl
+    const badUrl = createCompetition(
+      seed,
+      {
+        title: 'ASEAN Robotics Sprint 2026',
+        organizerName: 'ASEAN Robotics Council',
+        tier: 'OFFICIAL',
+        category: 'Hackathon',
+        summary: 'Build autonomous navigation stacks for campus micro-rovers.',
+        scopeLabel: 'Regional · ASEAN',
+        mode: 'Hybrid',
+        minTeamSize: 2,
+        maxTeamSize: 4,
+        registrationDeadlineISO: '2026-12-08T23:59:59.000Z',
+        submissionDeadlineISO: '2026-12-22T23:59:59.000Z',
+        officialUrl: 'http://robotics.example.org',
+        createdByUserId: 'u-nadia',
+      },
+      FIXED_ISO
+    );
+    assert.equal(badUrl.ok, false);
+
+    // Rejects minTeamSize > maxTeamSize
+    const badSizes = createCompetition(
+      seed,
+      {
+        title: 'ASEAN Robotics Sprint 2026',
+        organizerName: 'ASEAN Robotics Council',
+        tier: 'OFFICIAL',
+        category: 'Hackathon',
+        summary: 'Build autonomous navigation stacks for campus micro-rovers.',
+        scopeLabel: 'Regional · ASEAN',
+        mode: 'Hybrid',
+        minTeamSize: 5,
+        maxTeamSize: 3,
+        registrationDeadlineISO: '2026-12-08T23:59:59.000Z',
+        submissionDeadlineISO: '2026-12-22T23:59:59.000Z',
+        officialUrl: 'https://robotics.example.org',
+        createdByUserId: 'u-nadia',
+      },
+      FIXED_ISO
+    );
+    assert.equal(badSizes.ok, false);
+
+    // Rejects submission deadline before registration deadline
+    const badDates = createCompetition(
+      seed,
+      {
+        title: 'ASEAN Robotics Sprint 2026',
+        organizerName: 'ASEAN Robotics Council',
+        tier: 'COMMUNITY',
+        category: 'Datathon',
+        summary: 'Build autonomous navigation stacks for campus micro-rovers.',
+        scopeLabel: 'Regional · ASEAN',
+        mode: 'Remote',
+        minTeamSize: 2,
+        maxTeamSize: 4,
+        registrationDeadlineISO: '2026-12-25T23:59:59.000Z',
+        submissionDeadlineISO: '2026-12-10T23:59:59.000Z',
+        officialUrl: 'https://robotics.example.org',
+        createdByUserId: 'u-nadia',
+      },
+      FIXED_ISO
+    );
+    assert.equal(badDates.ok, false);
+
+    // Valid OFFICIAL competition succeeds
+    const validComp = createCompetition(
+      seed,
+      {
+        title: 'ASEAN Robotics Sprint 2026',
+        organizerName: 'ASEAN Robotics Council',
+        tier: 'OFFICIAL',
+        category: 'Hackathon',
+        summary: 'Build autonomous navigation stacks for campus micro-rovers.',
+        scopeLabel: 'Regional · ASEAN',
+        mode: 'Hybrid',
+        minTeamSize: 2,
+        maxTeamSize: 3,
+        registrationDeadlineISO: '2026-12-08T23:59:59.000Z',
+        submissionDeadlineISO: '2026-12-22T23:59:59.000Z',
+        officialUrl: 'https://robotics.example.org',
+        createdByUserId: 'u-nadia',
+      },
+      FIXED_ISO
+    );
+    assert.equal(validComp.ok, true);
+    if (!validComp.ok) return;
+
+    const addedComp = validComp.state.competitions.find(
+      (c) => c.id === validComp.data.competitionId
+    );
+    assert.ok(addedComp);
+    assert.equal(addedComp.tier, 'OFFICIAL');
+    assert.equal(addedComp.maxTeamSize, 3);
+
+    // Rejects pod exceeding competition maxTeamSize (4 slots > maxTeamSize 3)
+    const overCap = createPod(
+      validComp.state,
+      {
+        competitionId: addedComp.id,
+        hostId: 'u-nadia',
+        hostRoleTitle: 'Robotics Lead',
+        hostProofLabel: 'GitHub Repo',
+        title: 'Micro-Rover Vision Pod',
+        goalSummary: 'Stereo odometry and path planning stack for micro-rovers.',
+        goalCategory: 'Hackathon',
+        eventTag: 'Ignored Custom Tag',
+        mode: 'Remote',
+        commitment: '12 hrs/wk',
+        recruitWindowDays: 10,
+        deadlineISO: '2026-12-22T00:00:00.000Z',
+        handoffLink: 'https://discord.gg/rover-pod',
+        openSlots: [
+          { roleTitle: 'CV Engineer', requiredProofLabel: 'GitHub Repo' },
+          { roleTitle: 'Embedded Eng', requiredProofLabel: 'Firmware Repo' },
+          { roleTitle: 'Pitch Lead', requiredProofLabel: 'Deck URL' },
+        ],
+      },
+      FIXED_ISO
+    );
+    assert.equal(overCap.ok, false);
+  });
+
   it('creates a Role-Locked Pod with Slot 1 locked to Host and enforces <=28d window', () => {
     const seed = createSeedState(FIXED_NOW);
 
     const invalidWindow = createPod(
       seed,
       {
+        competitionId: 'comp-gdg',
         hostId: 'u-nadia',
         hostRoleTitle: 'Backend Lead',
         hostProofLabel: 'GitHub Repo',
         title: 'Autonomous Drone Mapping Sprint',
         goalSummary: 'Building real-time SLAM telemetry dashboard for finals.',
         goalCategory: 'Hackathon',
-        eventTag: 'AeroHack 2026',
+        eventTag: 'GDG Hackfest 2026',
         mode: 'Hybrid',
         commitment: '12 hrs/wk',
         recruitWindowDays: 35,
@@ -76,13 +205,14 @@ describe('Readily Domain Engine', () => {
     const created = createPod(
       seed,
       {
+        competitionId: 'comp-gdg',
         hostId: 'u-nadia',
         hostRoleTitle: 'Backend Lead',
         hostProofLabel: 'GitHub Repo',
         title: 'Autonomous Drone Mapping Sprint',
         goalSummary: 'Building real-time SLAM telemetry dashboard for finals.',
         goalCategory: 'Hackathon',
-        eventTag: 'AeroHack 2026',
+        eventTag: 'GDG Hackfest 2026',
         mode: 'Hybrid',
         commitment: '12 hrs/wk',
         recruitWindowDays: 14,
@@ -101,6 +231,8 @@ describe('Readily Domain Engine', () => {
     const newPod = created.state.pods.find((p) => p.id === created.data.podId);
     assert.ok(newPod);
     assert.equal(newPod.status, 'RECRUITING');
+    assert.equal(newPod.competitionId, 'comp-gdg');
+    assert.equal(newPod.eventTag, 'GDG Hackfest 2026');
 
     const podSlots = created.state.slots.filter((s) => s.podId === newPod.id);
     assert.equal(podSlots.length, 3);
@@ -385,6 +517,23 @@ describe('Readily Domain Engine', () => {
       mutualRelease.state.pods.find((p) => p.id === 'pod-transit')?.status,
       'RECRUITING'
     );
+
+    // Cannot release a teammate who has already confirmed completion
+    const confirmedMaya = confirmCompletion(seed, 'pod-transit', 'u-maya');
+    assert.equal(confirmedMaya.ok, true);
+    if (!confirmedMaya.ok) return;
+    const blockedRelease = releaseSlot(
+      confirmedMaya.state,
+      {
+        podId: 'pod-transit',
+        slotId: 'pod-transit-slot-2',
+        reason: 'Unresponsive',
+        promoteApplicationId: null,
+        actorUserId: 'u-nadia',
+      },
+      FIXED_ISO
+    );
+    assert.equal(blockedRelease.ok, false);
   });
 
   it('auto-expires stale RECRUITING pods and validates profile updates', () => {
@@ -412,19 +561,47 @@ describe('Readily Domain Engine', () => {
       university: 'Stanford University',
       major: 'Symbolic Systems',
       semester: 5,
+      studentId: 'SU-2048',
       primaryRole: 'Frontend Engineer',
       skills: ['Next.js', 'TypeScript'],
       weeklyHours: '12 hrs/wk',
-      links: { github: 'https://github.com/dionmahendra' },
+      preferredMode: 'Remote',
+      shippedSummary: 'Shipped interactive visualization dashboard for regional datathon.',
+      links: {
+        github: 'https://github.com/dionmahendra',
+        resume: 'https://drive.google.com/file/d/dion-cv',
+      },
       contactHandle: 'Discord @dionm',
     });
     assert.equal(updatedProfile.ok, true);
     if (updatedProfile.ok) {
-      assert.equal(
-        updatedProfile.state.users.find((u) => u.id === 'u-dion')
-          ?.isCampusVerified,
-        false
-      );
+      const dion = updatedProfile.state.users.find((u) => u.id === 'u-dion');
+      assert.equal(dion?.isCampusVerified, false);
+      assert.equal(dion?.studentId, 'SU-2048');
+      assert.equal(dion?.preferredMode, 'Remote');
+      assert.equal(dion?.links.resume, 'https://drive.google.com/file/d/dion-cv');
+
+      // Omitting resume key on a subsequent profile save preserves existing resume URL
+      const preserved = updateUserProfile(updatedProfile.state, {
+        userId: 'u-dion',
+        name: 'Dion Mahendra',
+        campusEmail: 'dion@stanford.edu',
+        university: 'Stanford University',
+        major: 'Symbolic Systems',
+        semester: 5,
+        primaryRole: 'Frontend Engineer',
+        skills: ['Next.js', 'TypeScript'],
+        weeklyHours: '12 hrs/wk',
+        links: { github: 'https://github.com/dionmahendra' },
+        contactHandle: 'Discord @dionm',
+      });
+      assert.equal(preserved.ok, true);
+      if (preserved.ok) {
+        assert.equal(
+          preserved.state.users.find((u) => u.id === 'u-dion')?.links.resume,
+          'https://drive.google.com/file/d/dion-cv'
+        );
+      }
     }
   });
 

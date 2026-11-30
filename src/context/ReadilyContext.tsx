@@ -14,6 +14,7 @@ import {
   authenticateUser,
   confirmCompletion,
   confirmLaunchReady,
+  createCompetition,
   createPod,
   reconcileExpirations,
   registerApplicant,
@@ -30,6 +31,7 @@ import {
   type ReadilyRepository,
 } from '@/lib/repository';
 import type {
+  CreateCompetitionInput,
   CreatePodInput,
   DomainResult,
   LoginInput,
@@ -51,6 +53,7 @@ export interface TransientNotice {
 interface ReadilyContextValue {
   state: ReadilyState;
   currentUser: UserProfile;
+  viewerId: string;
   isAuthenticated: boolean;
   nowMs: number;
   hydrated: boolean;
@@ -61,6 +64,9 @@ interface ReadilyContextValue {
   handleRegister: (input: RegisterApplicantInput) => DomainResult<{ userId: string }>;
   handleSignOut: () => DomainResult;
   resetData: () => void;
+  handleCreateCompetition: (
+    input: Omit<CreateCompetitionInput, 'createdByUserId'>
+  ) => DomainResult<{ competitionId: string }>;
   handleCreatePod: (input: Omit<CreatePodInput, 'hostId'>) => DomainResult<{ podId: string }>;
   handleSubmitProof: (input: Omit<SubmitProofInput, 'applicantId'>) => DomainResult<{ applicationId: string }>;
   handleWithdrawApplication: (applicationId: string) => DomainResult;
@@ -155,6 +161,13 @@ export function ReadilyProvider({
   }, [state.users, state.currentUserId]);
 
   const isAuthenticated = state.isAuthenticated !== false;
+  const viewerId = isAuthenticated ? currentUser.id : '';
+
+  const requireAuth = useCallback(<T = undefined,>(): DomainResult<T> => {
+    const err: DomainResult<T> = { ok: false, error: 'Sign in required.' };
+    pushNotice('error', err.error);
+    return err;
+  }, [pushNotice]);
 
   const setActiveUser = useCallback(
     (userId: string) => {
@@ -194,35 +207,51 @@ export function ReadilyProvider({
     pushNotice('ok', 'Workspace reset');
   }, [repo, pushNotice]);
 
+  const handleCreateCompetition = useCallback(
+    (input: Omit<CreateCompetitionInput, 'createdByUserId'>) => {
+      if (!isAuthenticated) return requireAuth<{ competitionId: string }>();
+      const res = createCompetition(state, {
+        ...input,
+        createdByUserId: currentUser.id,
+      });
+      return commitResult(res, 'Competition published');
+    },
+    [isAuthenticated, requireAuth, state, currentUser.id, commitResult]
+  );
+
   const handleCreatePod = useCallback(
     (input: Omit<CreatePodInput, 'hostId'>) => {
+      if (!isAuthenticated) return requireAuth<{ podId: string }>();
       const res = createPod(state, { ...input, hostId: currentUser.id });
       return commitResult(res, 'Pod published');
     },
-    [state, currentUser.id, commitResult]
+    [isAuthenticated, requireAuth, state, currentUser.id, commitResult]
   );
 
   const handleSubmitProof = useCallback(
     (input: Omit<SubmitProofInput, 'applicantId'>) => {
+      if (!isAuthenticated) return requireAuth<{ applicationId: string }>();
       const res = submitProofApplication(state, {
         ...input,
         applicantId: currentUser.id,
       });
       return commitResult(res, 'Proof submitted');
     },
-    [state, currentUser.id, commitResult]
+    [isAuthenticated, requireAuth, state, currentUser.id, commitResult]
   );
 
   const handleWithdrawApplication = useCallback(
     (applicationId: string) => {
+      if (!isAuthenticated) return requireAuth();
       const res = withdrawApplication(state, applicationId, currentUser.id);
       return commitResult(res, 'Submission withdrawn');
     },
-    [state, currentUser.id, commitResult]
+    [isAuthenticated, requireAuth, state, currentUser.id, commitResult]
   );
 
   const handleReviewApplication = useCallback(
     (input: Omit<ReviewApplicationInput, 'actorUserId'>) => {
+      if (!isAuthenticated) return requireAuth();
       const res = reviewApplication(state, {
         ...input,
         actorUserId: currentUser.id,
@@ -235,21 +264,23 @@ export function ReadilyProvider({
             : 'Declined';
       return commitResult(res, label);
     },
-    [state, currentUser.id, commitResult]
+    [isAuthenticated, requireAuth, state, currentUser.id, commitResult]
   );
 
   const handleConfirmReady = useCallback(
     (podId: string) => {
+      if (!isAuthenticated) return requireAuth<{ launchedNow: boolean }>();
       const res = confirmLaunchReady(state, podId, currentUser.id);
       return commitResult(res, (d) =>
         d.launchedNow ? 'Pod launched · Channel unlocked' : 'Readiness confirmed'
       );
     },
-    [state, currentUser.id, commitResult]
+    [isAuthenticated, requireAuth, state, currentUser.id, commitResult]
   );
 
   const handleReleaseSlot = useCallback(
     (input: Omit<ReleaseSlotInput, 'actorUserId'>) => {
+      if (!isAuthenticated) return requireAuth();
       const res = releaseSlot(state, { ...input, actorUserId: currentUser.id });
       return commitResult(
         res,
@@ -258,34 +289,37 @@ export function ReadilyProvider({
           : 'Slot reopened'
       );
     },
-    [state, currentUser.id, commitResult]
+    [isAuthenticated, requireAuth, state, currentUser.id, commitResult]
   );
 
   const handleConfirmCompletion = useCallback(
     (podId: string) => {
+      if (!isAuthenticated) return requireAuth<{ completedNow: boolean }>();
       const res = confirmCompletion(state, podId, currentUser.id);
       return commitResult(res, (d) =>
         d.completedNow ? 'Pod completed · Ledger updated' : 'Completion recorded'
       );
     },
-    [state, currentUser.id, commitResult]
+    [isAuthenticated, requireAuth, state, currentUser.id, commitResult]
   );
 
   const handleUpdateProfile = useCallback(
     (input: Omit<UpdateProfileInput, 'userId'>) => {
+      if (!isAuthenticated) return requireAuth();
       const res = updateUserProfile(state, {
         ...input,
         userId: currentUser.id,
       });
       return commitResult(res, 'Profile saved');
     },
-    [state, currentUser.id, commitResult]
+    [isAuthenticated, requireAuth, state, currentUser.id, commitResult]
   );
 
   const value = useMemo<ReadilyContextValue>(
     () => ({
       state,
       currentUser,
+      viewerId,
       isAuthenticated,
       nowMs,
       hydrated,
@@ -296,6 +330,7 @@ export function ReadilyProvider({
       handleRegister,
       handleSignOut,
       resetData,
+      handleCreateCompetition,
       handleCreatePod,
       handleSubmitProof,
       handleWithdrawApplication,
@@ -308,6 +343,7 @@ export function ReadilyProvider({
     [
       state,
       currentUser,
+      viewerId,
       isAuthenticated,
       nowMs,
       hydrated,
@@ -318,6 +354,7 @@ export function ReadilyProvider({
       handleRegister,
       handleSignOut,
       resetData,
+      handleCreateCompetition,
       handleCreatePod,
       handleSubmitProof,
       handleWithdrawApplication,

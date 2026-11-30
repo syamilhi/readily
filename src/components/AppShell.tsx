@@ -3,15 +3,14 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useReadily } from '@/context/ReadilyContext';
 import { AppSidebar } from './AppSidebar';
 import { FormValidationBridge } from './FormValidationBridge';
 import { MaterialIcon } from './MaterialIcon';
 import { ThemeToggle } from './ThemeToggle';
+import { TopLayerToast } from './TopLayerToast';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { notice, dismissNotice } = useReadily();
   const isAuthPage = pathname === '/login' || pathname === '/register';
 
   if (isAuthPage) {
@@ -38,7 +37,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 href="/"
                 className="rounded-full px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
               >
-                Pods
+                Competitions
               </Link>
               {pathname === '/login' ? (
                 <Link
@@ -66,31 +65,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="mx-auto max-w-5xl">{children}</div>
         </main>
 
-        {notice ? (
-          <div
-            role="status"
-            aria-live="polite"
-            className={`fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium ${
-              notice.tone === 'error'
-                ? 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)]'
-                : 'border-[var(--ok-border)] bg-[var(--ok-bg)] text-[var(--ok-text)]'
-            }`}
-          >
-            <MaterialIcon
-              name={notice.tone === 'error' ? 'error' : 'check_circle'}
-              size={16}
-            />
-            <span>{notice.message}</span>
-            <button
-              type="button"
-              onClick={dismissNotice}
-              aria-label="Dismiss notification"
-              className="inline-flex h-5 w-5 items-center justify-center rounded-full hover:opacity-75"
-            >
-              <MaterialIcon name="close" size={13} />
-            </button>
-          </div>
-        ) : null}
+        <TopLayerToast />
       </div>
     );
   }

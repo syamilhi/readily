@@ -49,6 +49,7 @@ describe('LocalStorage ReadilyRepository', () => {
     const repo = createLocalStorageRepository();
     const initial = repo.load();
     assert.equal(initial.currentUserId, 'u-nadia');
+    assert.ok(initial.competitions.length >= 6);
     assert.ok(initial.pods.length >= 5);
 
     const mutated = { ...initial, currentUserId: 'u-rafa' };
@@ -63,6 +64,7 @@ describe('LocalStorage ReadilyRepository', () => {
     const repo = createLocalStorageRepository();
     const recovered = repo.load();
     assert.equal(recovered.currentUserId, 'u-nadia');
+    assert.ok(Array.isArray(recovered.competitions));
     assert.ok(Array.isArray(recovered.pods));
 
     window.localStorage.setItem(
@@ -71,6 +73,35 @@ describe('LocalStorage ReadilyRepository', () => {
     );
     const recoveredSchema = repo.load();
     assert.equal(recoveredSchema.currentUserId, 'u-nadia');
+
+    // Legacy state missing competitions array self-heals to Two-Tier seed
+    const { competitions: _omit, ...noCompsState } = recoveredSchema;
+    void _omit;
+    window.localStorage.setItem(
+      'readily_clean_slate_v1',
+      JSON.stringify(noCompsState)
+    );
+    const recoveredComps = repo.load();
+    assert.ok(recoveredComps.competitions.length >= 6);
+
+    // Legacy non-competition category in stored pod self-heals to clean competition taxonomy
+    const legacyState = {
+      ...recoveredSchema,
+      pods: [
+        {
+          ...recoveredSchema.pods[0],
+          goalCategory: 'Research',
+        },
+      ],
+    };
+    window.localStorage.setItem(
+      'readily_clean_slate_v1',
+      JSON.stringify(legacyState)
+    );
+    const recoveredTaxonomy = repo.load();
+    assert.ok(
+      recoveredTaxonomy.pods.every((p) => p.goalCategory !== ('Research' as unknown))
+    );
   });
 
   it('resets stored state back to clean seed state', () => {
@@ -81,6 +112,7 @@ describe('LocalStorage ReadilyRepository', () => {
 
     const resetState = repo.reset();
     assert.equal(resetState.currentUserId, 'u-nadia');
+    assert.ok(resetState.competitions.length >= 6);
     assert.ok(resetState.pods.length >= 5);
   });
 });

@@ -5,10 +5,10 @@ import { AppShell } from '@/components/AppShell';
 
 export const metadata: Metadata = {
   title: {
-    default: 'Pods | Readily',
+    default: 'Competitions | Readily',
     template: '%s | Readily',
   },
-  description: 'Role-locked pods with proof-gated slots and mutual launch.',
+  description: 'Competition lobbies with role-locked pods, proof-gated slots, and mutual launch.',
 };
 
 const colorSchemeInitScript = `(function(){try{var s=localStorage.getItem("color-scheme");var m=document.querySelector('meta[name="color-scheme"]');if(s==="light"||s==="dark"){if(m)m.content=s;document.documentElement.setAttribute("data-theme",s);}else if(m){m.content="light dark";}}catch(e){}})();`;

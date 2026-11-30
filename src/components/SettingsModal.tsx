@@ -76,27 +76,34 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
             <ThemeToggle />
           </div>
 
-          <div>
-            <label
-              htmlFor={personaSelectId}
-              className="block text-xs font-medium text-[var(--text)]"
-            >
-              Active member
-            </label>
-            <select
-              id={personaSelectId}
-              name="activePersona"
-              value={currentUser.id}
-              onChange={(e) => setActiveUser(e.target.value)}
-              className="g-input mt-1.5 px-3 py-2 text-sm"
-            >
-              {state.users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name} · {u.university}
-                </option>
-              ))}
-            </select>
-          </div>
+          {isAuthenticated ? (
+            <div>
+              <label
+                htmlFor={personaSelectId}
+                className="block text-xs font-medium text-[var(--text)]"
+              >
+                Active member
+              </label>
+              <select
+                id={personaSelectId}
+                name="activePersona"
+                value={currentUser.id}
+                onChange={(e) => setActiveUser(e.target.value)}
+                className="g-input mt-1.5 px-3 py-2 text-sm"
+              >
+                {state.users.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name} · {u.university}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-3 text-xs text-[var(--text-secondary)]">
+              <span>Account</span>
+              <span className="font-medium text-[var(--text)]">Signed out</span>
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-4">
             <button

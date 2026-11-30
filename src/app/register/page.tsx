@@ -231,7 +231,7 @@ export default function RegisterPage() {
           : undefined,
         resume: isValidProfileProofUrl(resume) ? resume.trim() : undefined,
       },
-      contactHandle: contactHandle.trim() || 'Locked until launch',
+      contactHandle: contactHandle.trim(),
       reliability: {
         score: 100,
         podsLaunched: 0,
@@ -526,7 +526,7 @@ export default function RegisterPage() {
                     pattern="(?=.*[A-Za-z])(?=.*\d).{8,}"
                     autoComplete="new-password"
                     enterKeyHint="next"
-                    placeholder="Min 8 chars, letter & number"
+                    placeholder="••••••••"
                     value={password}
                     onChange={(e) => {
                       setPassword(e.target.value);
@@ -1117,7 +1117,10 @@ export default function RegisterPage() {
               </h2>
               <span className="text-xs text-[var(--text-muted)]">Live</span>
             </div>
-            <StudentCredibilityCard user={previewUser} canViewContact />
+            <StudentCredibilityCard
+              user={previewUser}
+              canViewContact={Boolean(contactHandle.trim())}
+            />
           </div>
         </aside>
       </div>

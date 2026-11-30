@@ -1,15 +1,21 @@
 'use client';
 
 import React, { useEffect, useId, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useReadily } from '@/context/ReadilyContext';
-import { isCampusEmail } from '@/lib/domain';
-import type { UserProfile } from '@/types/readily';
+import {
+  COLLABORATION_MODES,
+  isCampusEmail,
+  MAX_SHIPPED_SUMMARY,
+} from '@/lib/domain';
+import type { CollaborationMode, UserProfile } from '@/types/readily';
 import { MaterialIcon } from '@/components/MaterialIcon';
 import { StatusChip } from '@/components/StatusChip';
 import { StudentCredibilityCard } from '@/components/StudentCredibilityCard';
 
 export default function ProfilePage() {
-  const { currentUser, handleUpdateProfile, resetData } = useReadily();
+  const { currentUser, isAuthenticated, handleUpdateProfile, resetData } =
+    useReadily();
   const baseId = useId();
 
   const [name, setName] = useState(currentUser.name);
@@ -17,8 +23,15 @@ export default function ProfilePage() {
   const [university, setUniversity] = useState(currentUser.university);
   const [major, setMajor] = useState(currentUser.major);
   const [semester, setSemester] = useState(currentUser.semester);
+  const [studentId, setStudentId] = useState(currentUser.studentId ?? '');
   const [primaryRole, setPrimaryRole] = useState(currentUser.primaryRole);
   const [weeklyHours, setWeeklyHours] = useState(currentUser.weeklyHours);
+  const [preferredMode, setPreferredMode] = useState<CollaborationMode>(
+    currentUser.preferredMode ?? 'Hybrid'
+  );
+  const [shippedSummary, setShippedSummary] = useState(
+    currentUser.shippedSummary ?? ''
+  );
   const [skillsRaw, setSkillsRaw] = useState(currentUser.skills.join(', '));
   const [github, setGithub] = useState(currentUser.links.github ?? '');
   const [figma, setFigma] = useState(currentUser.links.figma ?? '');
@@ -27,6 +40,7 @@ export default function ProfilePage() {
     currentUser.links.portfolio ?? ''
   );
   const [linkedin, setLinkedin] = useState(currentUser.links.linkedin ?? '');
+  const [resume, setResume] = useState(currentUser.links.resume ?? '');
   const [contactHandle, setContactHandle] = useState(
     currentUser.contactHandle
   );
@@ -37,14 +51,18 @@ export default function ProfilePage() {
     setUniversity(currentUser.university);
     setMajor(currentUser.major);
     setSemester(currentUser.semester);
+    setStudentId(currentUser.studentId ?? '');
     setPrimaryRole(currentUser.primaryRole);
     setWeeklyHours(currentUser.weeklyHours);
+    setPreferredMode(currentUser.preferredMode ?? 'Hybrid');
+    setShippedSummary(currentUser.shippedSummary ?? '');
     setSkillsRaw(currentUser.skills.join(', '));
     setGithub(currentUser.links.github ?? '');
     setFigma(currentUser.links.figma ?? '');
     setBehance(currentUser.links.behance ?? '');
     setPortfolio(currentUser.links.portfolio ?? '');
     setLinkedin(currentUser.links.linkedin ?? '');
+    setResume(currentUser.links.resume ?? '');
     setContactHandle(currentUser.contactHandle);
   }, [currentUser]);
 
@@ -66,8 +84,11 @@ export default function ProfilePage() {
       university: university.trim() || currentUser.university,
       major: major.trim() || currentUser.major,
       semester,
+      studentId: studentId.trim() || undefined,
       primaryRole: primaryRole.trim() || currentUser.primaryRole,
       weeklyHours: weeklyHours.trim() || currentUser.weeklyHours,
+      preferredMode,
+      shippedSummary: shippedSummary.trim() || undefined,
       skills: parsedSkills.length > 0 ? parsedSkills : currentUser.skills,
       links: {
         github: github.trim() || undefined,
@@ -75,6 +96,7 @@ export default function ProfilePage() {
         behance: behance.trim() || undefined,
         portfolio: portfolio.trim() || undefined,
         linkedin: linkedin.trim() || undefined,
+        resume: resume.trim() || undefined,
       },
       contactHandle: contactHandle.trim() || currentUser.contactHandle,
     }),
@@ -85,14 +107,18 @@ export default function ProfilePage() {
       university,
       major,
       semester,
+      studentId,
       primaryRole,
       weeklyHours,
+      preferredMode,
+      shippedSummary,
       parsedSkills,
       github,
       figma,
       behance,
       portfolio,
       linkedin,
+      resume,
       contactHandle,
     ]
   );
@@ -105,19 +131,48 @@ export default function ProfilePage() {
       university,
       major,
       semester,
+      studentId,
       primaryRole,
       skills: parsedSkills,
       weeklyHours,
+      preferredMode,
+      shippedSummary,
       links: {
         github: github.trim() || undefined,
         figma: figma.trim() || undefined,
         behance: behance.trim() || undefined,
         portfolio: portfolio.trim() || undefined,
         linkedin: linkedin.trim() || undefined,
+        resume: resume.trim() || undefined,
       },
       contactHandle,
     });
   };
+
+  if (!isAuthenticated) {
+    return (
+      <div className="mx-auto max-w-xl space-y-4">
+        <h1
+          id="main-title"
+          tabIndex={-1}
+          className="text-2xl font-medium tracking-tight text-[var(--text)]"
+        >
+          Profile
+        </h1>
+        <div className="g-card flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-xs text-[var(--text-secondary)]">
+          <span>Sign in to manage your profile</span>
+          <div className="flex items-center gap-2">
+            <Link href="/login" className="g-btn-secondary px-3.5 py-1 text-xs">
+              Sign in
+            </Link>
+            <Link href="/register" className="g-btn-primary px-3.5 py-1 text-xs">
+              Apply
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -156,7 +211,7 @@ export default function ProfilePage() {
             Identity
           </h2>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid items-end gap-4 sm:grid-cols-2">
             <div>
               <label
                 htmlFor={`${baseId}-name`}
@@ -269,7 +324,7 @@ export default function ProfilePage() {
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid items-end gap-4 sm:grid-cols-2">
             <div>
               <label
                 htmlFor={`${baseId}-role`}
@@ -309,6 +364,77 @@ export default function ProfilePage() {
             </div>
           </div>
 
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor={`${baseId}-student-id`}
+                className="block text-xs font-medium text-[var(--text)]"
+              >
+                Student ID
+              </label>
+              <input
+                id={`${baseId}-student-id`}
+                name="studentId"
+                type="text"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="13523041"
+                value={studentId}
+                onChange={(e) => setStudentId(e.target.value)}
+                className="g-input font-mono-tabular mt-1.5 px-3 py-2 text-sm"
+              />
+            </div>
+
+            <fieldset>
+              <legend className="text-xs font-medium text-[var(--text)]">
+                Preferred mode
+              </legend>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {COLLABORATION_MODES.map((m) => (
+                  <label
+                    key={m}
+                    className="cursor-pointer rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)] has-[:checked]:border-[var(--accent-border)] has-[:checked]:bg-[var(--accent-tint)] has-[:checked]:text-[var(--accent-tint-text)]"
+                  >
+                    <input
+                      type="radio"
+                      name="preferredMode"
+                      value={m}
+                      checked={preferredMode === m}
+                      onChange={() => setPreferredMode(m)}
+                      className="visually-hidden"
+                    />
+                    <span>{m}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </div>
+
+          <div>
+            <div className="flex items-baseline justify-between gap-2">
+              <label
+                htmlFor={`${baseId}-shipped`}
+                className="text-xs font-medium text-[var(--text)]"
+              >
+                Shipped work
+              </label>
+              <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
+                {shippedSummary.trim().length}/{MAX_SHIPPED_SUMMARY}
+              </span>
+            </div>
+            <textarea
+              id={`${baseId}-shipped`}
+              name="shippedSummary"
+              rows={2}
+              maxLength={MAX_SHIPPED_SUMMARY}
+              placeholder="Shipped build, role & outcome..."
+              value={shippedSummary}
+              onChange={(e) => setShippedSummary(e.target.value)}
+              className="g-input mt-1.5 px-3 py-2 text-sm"
+            />
+          </div>
+
           <div>
             <label
               htmlFor={`${baseId}-skills`}
@@ -333,7 +459,7 @@ export default function ProfilePage() {
             Work & contact
           </h2>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid items-end gap-4 sm:grid-cols-2">
             <div>
               <label
                 htmlFor={`${baseId}-github`}
@@ -418,7 +544,7 @@ export default function ProfilePage() {
               />
             </div>
 
-            <div className="sm:col-span-2">
+            <div>
               <label
                 htmlFor={`${baseId}-linkedin`}
                 className="block text-xs font-medium text-[var(--text)]"
@@ -435,6 +561,27 @@ export default function ProfilePage() {
                 placeholder="https://linkedin.com/in/..."
                 value={linkedin}
                 onChange={(e) => setLinkedin(e.target.value)}
+                className="g-input mt-1.5 px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor={`${baseId}-resume`}
+                className="block text-xs font-medium text-[var(--text)]"
+              >
+                CV / Resume URL
+              </label>
+              <input
+                id={`${baseId}-resume`}
+                name="resume"
+                type="url"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="https://drive.google.com/file/..."
+                value={resume}
+                onChange={(e) => setResume(e.target.value)}
                 className="g-input mt-1.5 px-3 py-2 text-sm"
               />
             </div>

@@ -38,8 +38,8 @@ export function StudentCredibilityCard({
 
   return (
     <div className={compact ? 'g-card-subtle p-3.5' : 'g-card p-5'}>
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
           <UserAvatar user={user} size={compact ? 'sm' : 'md'} />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -63,11 +63,13 @@ export function StudentCredibilityCard({
 
             <div className="mt-0.5 text-xs text-[var(--text-secondary)]">
               {user.primaryRole} · {user.major} · {user.weeklyHours}
+              {!compact && user.preferredMode ? ` · ${user.preferredMode}` : ''}
+              {!compact && user.studentId ? ` · ID ${user.studentId}` : ''}
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           <ReliabilityBadge user={user} />
           {reliability.ghostFlags > 0 ? (
             <StatusChip

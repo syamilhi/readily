@@ -105,17 +105,12 @@ export default function LoginPage() {
           </div>
 
           <div>
-            <div className="flex items-center justify-between gap-2">
-              <label
-                htmlFor="login-password"
-                className="text-xs font-medium text-[var(--text)]"
-              >
-                Password *
-              </label>
-              <span className="font-mono-tabular text-[11px] text-[var(--text-muted)]">
-                Demo: Readily2026
-              </span>
-            </div>
+            <label
+              htmlFor="login-password"
+              className="block text-xs font-medium text-[var(--text)]"
+            >
+              Password *
+            </label>
 
             <div className="relative mt-1.5">
               <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-[var(--text-muted)]">
@@ -176,17 +171,15 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <div className="mt-6 border-t border-[var(--border-subtle)] pt-4">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-medium text-[var(--text-secondary)]">
-              Verified profiles
+        <details className="mt-6 border-t border-[var(--border-subtle)] pt-4">
+          <summary className="cursor-pointer list-none text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text)]">
+            <span className="inline-flex items-center gap-1.5">
+              <MaterialIcon name="switch_account" size={15} />
+              <span>Local preview accounts</span>
             </span>
-            <span className="text-[11px] text-[var(--text-muted)]">
-              1-click preview
-            </span>
-          </div>
+          </summary>
 
-          <ul role="list" className="mt-2.5 grid grid-cols-2 gap-2">
+          <ul role="list" className="mt-3 grid grid-cols-2 gap-2">
             {state.users.slice(0, 4).map((u) => (
               <li key={u.id}>
                 <button
@@ -207,7 +200,7 @@ export default function LoginPage() {
               </li>
             ))}
           </ul>
-        </div>
+        </details>
       </div>
 
       <div className="g-card flex items-center justify-between px-5 py-3.5 text-xs text-[var(--text-secondary)]">

@@ -2,15 +2,22 @@
 
 ## 1. Product Thesis & Strict Boundaries
 
-In university competitions, hackathons, research sprints, and weekend builds, **the first 3–5 days of team formation** represent the highest-leverage failure point. Skilled builders are scattered across majors, group chats are noisy, click-to-join directories attract low-commitment tourists, and teams frequently stall due to early ghosting.
+In university competitions—**hackathons, business case competitions, datathons, and design & pitch challenges**—**the first 3–5 days of team formation** represent the highest-leverage failure point. Skilled builders are scattered across majors, group chats are noisy, click-to-join directories attract low-commitment tourists, and teams frequently stall before registration or submission deadlines due to early ghosting.
 
-Readily acts as a **minimal, two-sided Proof-of-Readiness filter and launchpad**—and deliberately steps out of the way once a verified squad launches into its external execution channel.
+Readily acts as a **minimal, competition-only Two-Tier Lobby & Proof-of-Readiness launchpad** (`Competition Flyer → Competition Lobby → Role-Locked Pod → Mutual Launch`)—and deliberately steps out of the way once a verified squad launches into its external execution channel.
+
+### Two-Tier `Competition → Pod` Hierarchy
+Students naturally discover competitions **before** looking for teammates. Readily mirrors this order by elevating `Competition` to a first-class parent entity above `Pod` with two clean tiers:
+- **Tier 1 (`OFFICIAL`)**: Organizer-published events (`Verified organizer` badge) with poster flyer, team size rules (`minTeamSize..maxTeamSize`), registration/submission deadlines, and a link-out `officialUrl` (Readily never replaces Devpost/organizer registration or judging portals).
+- **Tier 2 (`COMMUNITY`)**: Student-submitted unlisted or regional competitions segregated under the `Community` tab on `/` so the official directory stays authoritative while no competition is ever blocked.
+- Every `Pod` binds to a `Competition` via `competitionId`, inheriting its `category`, `eventTag`, and `mode`, and automatically enforcing the competition's `minTeamSize..maxTeamSize` slot bounds.
 
 | Readily IS | Readily IS NOT |
 | :--- | :--- |
-| A finite lobby of Role-Locked Pods (`≤ 28 days`) | A real-time chat app or messaging room |
+| A Two-Tier Competition Directory (`Official` & `Community`) leading into Role-Locked Pods (`≤ 28 days`) | A submission, judging, or prize-portal replacement (links out to `officialUrl` only) |
+| Competition-scoped (`Hackathon`, `Case Competition`, `Datathon`, `Design & Pitch`) | An open-ended research board or casual side-project tracker |
 | A two-sided Proof-of-Readiness gate (`Slot 1` Host + `Slots 2..6` Joiners) | A swipe-first or photo-first social feed |
-| A mutual readiness check that unlocks an external channel (`Discord` / `WA` / `Meet`) | A kanban board, milestone tracker, or task suite |
+| A mutual readiness check that unlocks an external channel (`Discord` / `WA` / `Meet`) | A real-time chat room, kanban board, or task suite |
 | An earned Reliability Ledger built from verified launches & completions | A self-claimed resume wall or gamified badge app |
 
 ---

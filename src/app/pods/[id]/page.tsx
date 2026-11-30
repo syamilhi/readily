@@ -29,6 +29,8 @@ export default function PodWorkspacePage() {
   const {
     state,
     currentUser,
+    viewerId,
+    isAuthenticated,
     nowMs,
     handleSubmitProof,
     handleWithdrawApplication,
@@ -109,7 +111,7 @@ export default function PodWorkspacePage() {
     );
   }
 
-  const isHost = pod.hostId === currentUser.id;
+  const isHost = isAuthenticated && pod.hostId === viewerId;
   const lockedCount = podSlots.filter((s) => s.status === 'LOCKED').length;
   const readyCount = podSlots.filter(
     (s) => s.status === 'LOCKED' && s.launchConfirmed
@@ -118,16 +120,19 @@ export default function PodWorkspacePage() {
     (s) => s.status === 'LOCKED' && s.completionConfirmed
   ).length;
 
-  const myLockedSlot = podSlots.find(
-    (s) => s.status === 'LOCKED' && s.lockedUserId === currentUser.id
-  );
-  const myActiveApplication = podApplications.find(
-    (a) =>
-      a.applicantId === currentUser.id &&
-      (a.status === 'PENDING' || a.status === 'BACKUP')
-  );
+  const myLockedSlot = isAuthenticated
+    ? podSlots.find((s) => s.status === 'LOCKED' && s.lockedUserId === viewerId)
+    : undefined;
+  const myActiveApplication = isAuthenticated
+    ? podApplications.find(
+        (a) =>
+          a.applicantId === viewerId &&
+          (a.status === 'PENDING' || a.status === 'BACKUP')
+      )
+    : undefined;
 
-  const channelUnlocked = canViewGatedChannel(pod, podSlots, currentUser.id);
+  const channelUnlocked =
+    isAuthenticated && canViewGatedChannel(pod, podSlots, viewerId);
 
   const recruitCountdown = formatCountdown(pod.recruitExpiresISO, nowMs);
   const verifyCountdown = pod.verifyingExpiresISO
@@ -152,11 +157,11 @@ export default function PodWorkspacePage() {
     <div className="space-y-6">
       <div>
         <Link
-          href="/"
+          href={`/competitions/${pod.competitionId}`}
           className="inline-flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text)]"
         >
           <MaterialIcon name="arrow_back" size={15} />
-          <span>Pods</span>
+          <span>{pod.eventTag}</span>
         </Link>
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
@@ -174,7 +179,10 @@ export default function PodWorkspacePage() {
             <span>{pod.commitment}</span>
             <span>·</span>
             {pod.status === 'RECRUITING' ? (
-              <span>Window {recruitCountdown.label}</span>
+              <>
+                <span>Window {recruitCountdown.label}</span>
+                <span>·</span>
+              </>
             ) : null}
             <span>Due {formatShortDate(pod.deadlineISO)}</span>
           </div>
@@ -342,17 +350,22 @@ export default function PodWorkspacePage() {
                 (a.status === 'PENDING' || a.status === 'BACKUP')
             );
 
-            const mySlotSubmission = podApplications.find(
-              (a) =>
-                a.slotId === slot.id &&
-                a.applicantId === currentUser.id &&
-                a.status !== 'WITHDRAWN'
-            );
+            const mySlotSubmission = isAuthenticated
+              ? podApplications.find(
+                  (a) =>
+                    a.slotId === slot.id &&
+                    a.applicantId === viewerId &&
+                    (a.status === 'PENDING' ||
+                      a.status === 'BACKUP' ||
+                      a.status === 'DECLINED')
+                )
+              : undefined;
 
             const canRelease =
               isHost &&
               slot.status === 'LOCKED' &&
               !slot.isHostSlot &&
+              !slot.completionConfirmed &&
               (pod.status === 'RECRUITING' ||
                 pod.status === 'VERIFYING' ||
                 pod.status === 'LAUNCHED');
@@ -413,7 +426,22 @@ export default function PodWorkspacePage() {
                     ) : null}
 
                     {slot.status === 'OPEN' && pod.status === 'RECRUITING' ? (
-                      isHost ? (
+                      !isAuthenticated ? (
+                        <div className="flex items-center gap-1.5">
+                          <Link
+                            href="/login"
+                            className="g-btn-secondary px-3 py-1 text-xs"
+                          >
+                            Sign in
+                          </Link>
+                          <Link
+                            href="/register"
+                            className="g-btn-primary px-3.5 py-1 text-xs"
+                          >
+                            Apply
+                          </Link>
+                        </div>
+                      ) : isHost ? (
                         <StatusChip
                           label={`${slotQueue.length} queued`}
                           tone="neutral"
@@ -460,18 +488,29 @@ export default function PodWorkspacePage() {
                   <div className="mt-3">
                     <StudentCredibilityCard
                       user={lockedMember}
-                      canViewContact={canViewMemberContact(
-                        state,
-                        lockedMember.id,
-                        currentUser.id
-                      )}
+                      canViewContact={
+                        isAuthenticated &&
+                        canViewMemberContact(state, lockedMember.id, viewerId)
+                      }
                       compact
                     />
                   </div>
                 ) : null}
 
+                {/* Compact backup count on locked slots */}
+                {isHost && slot.status === 'LOCKED' && slotQueue.length > 0 ? (
+                  <div className="mt-2.5 flex items-center justify-between border-t border-[var(--border-subtle)] pt-2.5 text-xs text-[var(--text-secondary)]">
+                    <StatusChip
+                      label={`${slotQueue.length} backup queued`}
+                      tone="accent"
+                      icon="bookmark"
+                      mono
+                    />
+                  </div>
+                ) : null}
+
                 {/* Applicant's own submission preview when non-host */}
-                {!isHost && mySlotSubmission ? (
+                {isAuthenticated && !isHost && mySlotSubmission ? (
                   <div className="g-card-subtle mt-3 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
@@ -492,8 +531,8 @@ export default function PodWorkspacePage() {
                   </div>
                 ) : null}
 
-                {/* Host Vetting Queue */}
-                {isHost && slotQueue.length > 0 ? (
+                {/* Host Vetting Queue (only expanded while slot is OPEN) */}
+                {isHost && slot.status === 'OPEN' && slotQueue.length > 0 ? (
                   <div className="mt-4 space-y-2.5 border-t border-[var(--border-subtle)] pt-3.5">
                     <div className="flex items-baseline justify-between">
                       <span className="text-xs font-medium text-[var(--text)]">

@@ -26,7 +26,9 @@ function shortRoleCaption(roleTitle: string): string {
   const lower = roleTitle.toLowerCase();
   if (lower.includes('ui/ux')) return 'UI/UX';
   if (lower.includes('designer') || lower.includes('design')) return 'Designer';
-  if (lower.includes('backend')) return 'Backend';
+  if (lower.includes('backend') || lower.includes('ingestion')) return 'Backend';
+  if (lower.includes('benchmark') || lower.includes('visualization'))
+    return 'Viz Dev';
   if (lower.includes('frontend')) return 'Frontend';
   if (lower.includes('pitch') || lower.includes('ops')) return 'Pitch Lead';
   if (lower.includes('strategy') || lower.includes('financial'))
@@ -37,6 +39,14 @@ function shortRoleCaption(roleTitle: string): string {
   if (lower.includes('api')) return 'API Dev';
   const words = roleTitle.split(/\s+/);
   return words.slice(0, 2).join(' ');
+}
+
+function shortUniversity(university: string): string {
+  const lower = university.toLowerCase();
+  if (lower === 'universitas indonesia') return 'UI';
+  if (lower === 'binus university') return 'BINUS';
+  if (lower === 'stanford university') return 'Stanford';
+  return university;
 }
 
 export function PodCard({
@@ -94,14 +104,9 @@ export function PodCard({
       <div>
         {/* Card Header: Status + Category + Countdown */}
         <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-1.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <PodStatusChip status={pod.status} />
             <StatusChip label={pod.goalCategory} tone="neutral" />
-            {pod.eventTag && pod.eventTag !== pod.goalCategory ? (
-              <span className="hidden truncate text-xs text-[var(--text-muted)] sm:inline">
-                {pod.eventTag}
-              </span>
-            ) : null}
           </div>
 
           <span
@@ -118,8 +123,22 @@ export function PodCard({
           </span>
         </div>
 
+        {pod.eventTag && pod.eventTag !== pod.goalCategory ? (
+          <Link
+            href={`/competitions/${pod.competitionId}`}
+            className="mt-2.5 inline-flex max-w-full items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent)] hover:underline"
+          >
+            <MaterialIcon
+              name="emoji_events"
+              size={14}
+              className="text-[var(--text-muted)]"
+            />
+            <span className="truncate">{pod.eventTag}</span>
+          </Link>
+        ) : null}
+
         {/* Pod Title */}
-        <h3 className="mt-3 text-base font-medium tracking-tight text-[var(--text)]">
+        <h3 className="mt-1.5 text-base font-medium tracking-tight text-[var(--text)]">
           {onSelect ? (
             <button
               type="button"
@@ -152,7 +171,7 @@ export function PodCard({
               <span className="truncate font-medium text-[var(--text)]">
                 {host.name}
               </span>
-              <span className="truncate">· {host.university}</span>
+              <span className="shrink-0">· {shortUniversity(host.university)}</span>
               <ReliabilityBadge user={host} />
             </div>
 
@@ -179,8 +198,11 @@ export function PodCard({
                   className="flex w-16 shrink-0 flex-col items-center text-center"
                 >
                   <UserAvatar user={member} size="lg" ring="host" />
-                  <span className="mt-1.5 w-full truncate text-[11px] font-medium text-[var(--text)]">
-                    Host
+                  <span
+                    title={`Host · ${slot.roleTitle}`}
+                    className="mt-1.5 w-full truncate text-[11px] font-medium text-[var(--text)]"
+                  >
+                    {shortRoleCaption(slot.roleTitle)}
                   </span>
                 </li>
               );

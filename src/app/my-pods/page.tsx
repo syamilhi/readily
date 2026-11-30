@@ -10,32 +10,62 @@ import { PodDetailModal } from '@/components/PodDetailModal';
 import { ApplicationStatusChip } from '@/components/StatusChip';
 
 export default function MyPodsPage() {
-  const { state, currentUser, nowMs, handleWithdrawApplication } = useReadily();
+  const { state, viewerId, isAuthenticated, nowMs, handleWithdrawApplication } =
+    useReadily();
   const [selectedPodId, setSelectedPodId] = useState<string | null>(null);
 
   const hostedPods = useMemo(
-    () => state.pods.filter((p) => p.hostId === currentUser.id),
-    [state.pods, currentUser.id]
+    () => (isAuthenticated ? state.pods.filter((p) => p.hostId === viewerId) : []),
+    [isAuthenticated, state.pods, viewerId]
   );
 
   const joinedPods = useMemo(() => {
+    if (!isAuthenticated) return [];
     const joinedPodIds = new Set(
       state.slots
         .filter(
           (s) =>
             s.status === 'LOCKED' &&
-            s.lockedUserId === currentUser.id &&
+            s.lockedUserId === viewerId &&
             !s.isHostSlot
         )
         .map((s) => s.podId)
     );
     return state.pods.filter((p) => joinedPodIds.has(p.id));
-  }, [state.pods, state.slots, currentUser.id]);
+  }, [isAuthenticated, state.pods, state.slots, viewerId]);
 
   const mySubmissions = useMemo(
-    () => state.applications.filter((a) => a.applicantId === currentUser.id),
-    [state.applications, currentUser.id]
+    () =>
+      isAuthenticated
+        ? state.applications.filter((a) => a.applicantId === viewerId)
+        : [],
+    [isAuthenticated, state.applications, viewerId]
   );
+
+  if (!isAuthenticated) {
+    return (
+      <div className="mx-auto max-w-xl space-y-4">
+        <h1
+          id="main-title"
+          tabIndex={-1}
+          className="text-2xl font-semibold tracking-tight text-[var(--text)]"
+        >
+          My Pods
+        </h1>
+        <div className="g-card flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-xs text-[var(--text-secondary)]">
+          <span>Sign in to view your pods</span>
+          <div className="flex items-center gap-2">
+            <Link href="/login" className="g-btn-secondary px-3.5 py-1 text-xs">
+              Sign in
+            </Link>
+            <Link href="/register" className="g-btn-primary px-3.5 py-1 text-xs">
+              Apply
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-8">
@@ -49,7 +79,8 @@ export default function MyPodsPage() {
         </h1>
         <span className="font-mono-tabular text-xs text-[var(--text-secondary)]">
           {hostedPods.length} hosted · {joinedPods.length} joined ·{' '}
-          {mySubmissions.length} submissions
+          {mySubmissions.length}{' '}
+          {mySubmissions.length === 1 ? 'submission' : 'submissions'}
         </span>
       </div>
 
@@ -74,7 +105,7 @@ export default function MyPodsPage() {
                     slots={state.slots.filter((s) => s.podId === pod.id)}
                     users={state.users}
                     applications={state.applications}
-                    currentUserId={currentUser.id}
+                    currentUserId={viewerId}
                     nowMs={nowMs}
                     onSelect={(id) => setSelectedPodId(id)}
                   />
@@ -116,7 +147,7 @@ export default function MyPodsPage() {
                     slots={state.slots.filter((s) => s.podId === pod.id)}
                     users={state.users}
                     applications={state.applications}
-                    currentUserId={currentUser.id}
+                    currentUserId={viewerId}
                     nowMs={nowMs}
                     onSelect={(id) => setSelectedPodId(id)}
                   />

@@ -84,23 +84,25 @@ flowchart LR
 
 ---
 
-### `ADR-07` — Deterministic 3-Stage Readiness Roadmap Derived From `Pod.status`
-- **Decision**: Compute the left-column **Readiness Roadmap** (`Stage 1: Submit Problem Outline`, `Stage 2: Submit Prototype/Draft`, `Stage 3: Final Submission Check`) purely from `Pod.status` (`RECRUITING`, `VERIFYING`, `LAUNCHED`, `COMPLETED`) rather than adding mutable task-board state.
-- **Reasoning**: Visualizes where a Pod stands in its lifecycle at a glance while strictly honoring `AGENTS.md`'s product boundary (*"Lobby & Launchpad, Not a Workspace — Never add kanban/task boards"*). Zero extra database tables or task-management maintenance are imposed on the team.
+### `ADR-07` — Deterministic 3-Stage Launchpad Flow Derived From `Pod.status`
+- **Decision**: Compute the left-column **Launchpad flow** (`1. Role-Locked Lobby`, `2. Mutual Launch Check`, `3. Launched & Wrap-Up`) purely from `Pod.status` (`RECRUITING`, `VERIFYING`, `LAUNCHED`, `COMPLETED`) rather than adding mutable task-board or milestone state.
+- **Reasoning**: Visualizes Readily's true lobby-and-launchpad lifecycle at a glance while strictly honoring `AGENTS.md`'s product boundary (*"Lobby & Launchpad, Not a Workspace — Never add kanban/task boards"*). Zero extra database tables or task-management maintenance are imposed on the team.
 
 ---
 
-### `ADR-08` — Inline Proof-of-Readiness Box with Profile-Backed Note Synthesis
-- **Decision**: Embed `Apply with proof` + `Paste GitHub/Figma URL` + 1-click saved profile link chips (`GitHub`, `Figma`, `Portfolio`, `Behance`) directly inside open slot cards in `PodDetailModal`, with an optional custom note field that synthesizes a concise verified-profile pitch (`"${primaryRole} (${university}, Sem ${semester}) — ready for ${roleTitle}."`) when left empty.
-- **Reasoning**: Eliminates stacking a second modal (`ProofGateModal`) on top of `PodDetailModal` for standard applications while still enforcing `src/lib/domain.ts`'s strict Proof Gate rules (`isValidHttpsUrl` + `20..240` char pitch, non-host check, single active slot/application per Pod). A verified student can pick their saved `GitHub` or `Figma` pill and click `Apply with proof` in under 3 seconds.
+### `ADR-08` — Inline Proof-of-Readiness Form with Unified Validation
+- **Decision**: Embed URL input (`${slot.requiredProofLabel} URL *` with dynamic placeholder + 1-click saved profile link chips) followed by `Role note *` (`20–240` chars with inline counter) and a primary `Submit proof` button directly inside open slot cards in `PodDetailModal`.
+- **Reasoning**: Keeps form flow natural (inputs before primary CTA) and enforces identical Proof Gate validation (`isValidHttpsUrl` + `20–240` char human note) across both `PodDetailModal` and `ProofGateModal` without requiring nested modal stacking.
 
 ---
 
-### `ADR-09` — Functional `Upload Flyer` Prefill Flow & Consolidated `SettingsModal`
-- **Decision**: Connect the sidebar's `Upload Flyer` button to `UploadFlyerModal.tsx` (accepting poster images/PDFs, inferring the event title from the filename, selecting category, and routing to `/create?event=...&category=...`), and house `ThemeToggle`, the active-persona `<select>`, and `Reset workspace` inside `SettingsModal.tsx` triggered by the footer gear button.
+### `ADR-09` — Two-Tier Competition Directory & `PostCompetitionModal` + Consolidated `SettingsModal`
+- **Decision**: Promote `Competition` to a first-class parent entity above `Pod` (`/` defaults to the `Official` / `Community` Competitions Directory with flyer-first `<CompetitionCard>` tiles routing to `/competitions/[id]`), replace `UploadFlyerModal` with `PostCompetitionModal.tsx` (`Post Competition` sidebar CTA supporting both `Official organizer` and `Community / unlisted` listings with optional poster image upload and `officialUrl`), and house `ThemeToggle`, the active-persona `<select>`, and `Reset workspace` inside `SettingsModal.tsx` behind the footer gear button.
 - **Reasoning**:
-  1. **Real Campus Workflow**: Hackathons and case competitions almost always spread via poster flyers; pre-populating `/create` from a flyer turns a visual button from the reference layout into a genuine workflow accelerator without introducing a social poster feed.
-  2. **Quiet Chrome**: Moving persona switching, workspace reset, and theme overrides behind the footer gear icon keeps the primary sidebar and header uncluttered while remaining 1 click away on every screen.
+  1. **Real Student Search Order**: Students search *which competition* to enter before looking for teammates. Leading with official competition flyers, team-size rules, and deadlines solves the cold-start lobby problem while automatically bounding child Pods (`minTeamSize..maxTeamSize`).
+  2. **Authority Without Gatekeeping**: Separating `Official` (`Verified organizer`) and `Community` (`Unlisted / regional`) tabs keeps the primary directory authoritative without blocking campus or niche competitions.
+  3. **Strict Boundary Preservation**: Readily links out to `officialUrl` for registration, submission, and judging rather than duplicating Devpost or adding in-app chat rooms.
+  4. **Quiet Chrome**: Moving persona switching, workspace reset, and theme overrides behind the footer gear icon keeps the primary sidebar uncluttered while remaining 1 click away on every screen.
 
 ---
 

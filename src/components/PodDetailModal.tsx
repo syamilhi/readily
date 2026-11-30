@@ -22,6 +22,7 @@ import type {
 import { MaterialIcon } from './MaterialIcon';
 import { ReleaseSlotModal } from './ReleaseSlotModal';
 import { ApplicationStatusChip, PodStatusChip, StatusChip } from './StatusChip';
+import { ReliabilityBadge } from './StudentCredibilityCard';
 import { UserAvatar } from './UserAvatar';
 
 interface PodDetailModalProps {
@@ -34,11 +35,39 @@ const QUICK_LINKS: { key: keyof StudentLinks; label: string }[] = [
   { key: 'figma', label: 'Figma' },
   { key: 'portfolio', label: 'Portfolio' },
   { key: 'behance', label: 'Behance' },
+  { key: 'resume', label: 'CV' },
 ];
+
+function placeholderForProof(label: string): string {
+  const lower = label.toLowerCase();
+  if (lower.includes('figma') || lower.includes('flow') || lower.includes('ui')) {
+    return 'https://figma.com/file/...';
+  }
+  if (lower.includes('behance')) {
+    return 'https://behance.net/gallery/...';
+  }
+  if (lower.includes('deck') || lower.includes('case') || lower.includes('pitch')) {
+    return 'https://docs.google.com/presentation/...';
+  }
+  return 'https://github.com/...';
+}
+
+function channelLabelForUrl(rawUrl: string): string {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    if (host.includes('discord')) return 'Open Discord';
+    if (host.includes('whatsapp') || host.includes('wa.me')) return 'Open WhatsApp';
+    if (host.includes('meet.google')) return 'Open Meet';
+    if (host.includes('t.me') || host.includes('telegram')) return 'Open Telegram';
+  } catch {
+    // Fallback below
+  }
+  return 'Open channel';
+}
 
 type StageState = 'done' | 'active' | 'upcoming';
 
-function getRoadmapStages(status: PodStatus): {
+function getLifecycleStages(status: PodStatus): {
   stage: number;
   title: string;
   subtitle: string;
@@ -61,20 +90,20 @@ function getRoadmapStages(status: PodStatus): {
   return [
     {
       stage: 1,
-      title: 'Stage 1: Submit Problem Outline',
-      subtitle: 'Scope & role-locked slots',
+      title: '1. Role-Locked Lobby',
+      subtitle: 'Proof-gated slots',
       state: s1,
     },
     {
       stage: 2,
-      title: 'Stage 2: Submit Prototype/Draft',
-      subtitle: 'Proof & mutual readiness',
+      title: '2. Mutual Launch Check',
+      subtitle: '48h readiness check',
       state: s2,
     },
     {
       stage: 3,
-      title: 'Stage 3: Final Submission Check',
-      subtitle: 'Team build & completion check',
+      title: '3. Launched & Wrap-Up',
+      subtitle: 'Channel unlocked · Ledger',
       state: s3,
     },
   ];
@@ -202,7 +231,7 @@ export function PodDetailModal({ podId, onClose }: PodDetailModalProps) {
     : '';
 
   const countdown = pod ? formatCountdown(countdownTarget, nowMs) : null;
-  const roadmapStages = pod ? getRoadmapStages(pod.status) : [];
+  const roadmapStages = pod ? getLifecycleStages(pod.status) : [];
   const savedLinks = QUICK_LINKS.filter((item) =>
     Boolean(currentUser.links[item.key])
   );
@@ -218,10 +247,7 @@ export function PodDetailModal({ podId, onClose }: PodDetailModalProps) {
       return;
     }
 
-    const customNote = (proofNotes[slot.id] ?? '').trim();
-    const fallbackNote = `${currentUser.primaryRole} (${currentUser.university}, Sem ${currentUser.semester}) — ready for ${slot.roleTitle}.`;
-    const pitch = customNote.length > 0 ? customNote : fallbackNote;
-
+    const pitch = (proofNotes[slot.id] ?? '').trim();
     if (pitch.length < MIN_PITCH_LENGTH || pitch.length > MAX_PITCH_LENGTH) {
       setSlotErrors((prev) => ({
         ...prev,
@@ -301,14 +327,18 @@ export function PodDetailModal({ podId, onClose }: PodDetailModalProps) {
               {/* Left Column: Event, Description, Eligibility & Readiness Roadmap */}
               <div className="space-y-5 md:col-span-7 md:border-r md:border-[var(--border-subtle)] md:pr-6">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text)]">
+                  <Link
+                    href={`/competitions/${pod.competitionId}`}
+                    onClick={() => void closeDialogSmoothly(dialogRef.current)}
+                    className="inline-flex items-center gap-1.5 font-medium text-[var(--text)] hover:text-[var(--accent)] hover:underline"
+                  >
                     <MaterialIcon
-                      name="calendar_today"
+                      name="emoji_events"
                       size={15}
                       className="text-[var(--text-secondary)]"
                     />
                     <span>{pod.eventTag}</span>
-                  </span>
+                  </Link>
                   <span className="text-[var(--text-muted)]">·</span>
                   {countdown ? (
                     <span
@@ -331,43 +361,37 @@ export function PodDetailModal({ podId, onClose }: PodDetailModalProps) {
                   {pod.goalSummary}
                 </p>
 
-                {/* Eligibility & Commitment */}
+                {/* Host & Commitment */}
                 <section className="space-y-2 border-t border-[var(--border-subtle)] pt-4">
                   <h2 className="text-sm font-medium text-[var(--text)]">
-                    Eligibility
+                    Host & pace
                   </h2>
                   <div className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-secondary)]">
-                    <MaterialIcon
-                      name="location_on"
-                      size={15}
-                      className="text-[var(--text-muted)]"
-                    />
                     {host ? (
                       <>
+                        {host.isCampusVerified ? (
+                          <MaterialIcon
+                            name="verified"
+                            size={15}
+                            className="text-[var(--ok-text)]"
+                          />
+                        ) : null}
                         <span className="font-medium text-[var(--text)]">
                           {host.name}
                         </span>
                         <span>· {host.university}</span>
+                        <ReliabilityBadge user={host} />
                       </>
                     ) : null}
-                    <StatusChip
-                      label={
-                        currentUser.isCampusVerified
-                          ? '100% Eligible'
-                          : 'Open Campus'
-                      }
-                      tone="ok"
-                      mono={currentUser.isCampusVerified}
-                    />
                     <span>· {pod.mode}</span>
                     <span className="font-mono-tabular">· {pod.commitment}</span>
                   </div>
                 </section>
 
-                {/* 3-Stage Readiness Roadmap */}
+                {/* Launch Lifecycle */}
                 <section className="space-y-3 border-t border-[var(--border-subtle)] pt-4">
                   <h2 className="text-sm font-medium text-[var(--text)]">
-                    Readiness Roadmap
+                    Launchpad flow
                   </h2>
 
                   <ol role="list" className="space-y-3">
@@ -488,6 +512,7 @@ export function PodDetailModal({ podId, onClose }: PodDetailModalProps) {
                       isHost &&
                       slot.status === 'LOCKED' &&
                       !slot.isHostSlot &&
+                      !slot.completionConfirmed &&
                       (pod.status === 'RECRUITING' ||
                         pod.status === 'VERIFYING' ||
                         pod.status === 'LAUNCHED');
@@ -733,21 +758,12 @@ export function PodDetailModal({ podId, onClose }: PodDetailModalProps) {
                           />
                         ) : (
                           <div className="space-y-2 pt-0.5">
-                            <button
-                              type="button"
-                              onClick={() => submitInlineProof(slot)}
-                              aria-label={`Apply with proof — ${slot.roleTitle}`}
-                              className="g-btn-secondary w-full py-1 text-xs"
-                            >
-                              Apply with proof
-                            </button>
-
                             <div>
                               <label
                                 htmlFor={urlFieldId}
                                 className="block text-[11px] font-medium text-[var(--text)]"
                               >
-                                Paste GitHub/Figma URL
+                                {slot.requiredProofLabel} URL *
                               </label>
                               <input
                                 id={urlFieldId}
@@ -756,7 +772,9 @@ export function PodDetailModal({ podId, onClose }: PodDetailModalProps) {
                                 autoCorrect="off"
                                 autoCapitalize="none"
                                 spellCheck={false}
-                                placeholder="https://github.com/..."
+                                placeholder={placeholderForProof(
+                                  slot.requiredProofLabel
+                                )}
                                 value={proofUrls[slot.id] ?? ''}
                                 onChange={(e) => {
                                   const val = e.target.value;
@@ -800,26 +818,39 @@ export function PodDetailModal({ podId, onClose }: PodDetailModalProps) {
                             ) : null}
 
                             <div>
-                              <label
-                                htmlFor={noteFieldId}
-                                className="visually-hidden"
-                              >
-                                Role note
-                              </label>
+                              <div className="flex items-baseline justify-between gap-2">
+                                <label
+                                  htmlFor={noteFieldId}
+                                  className="text-[11px] font-medium text-[var(--text)]"
+                                >
+                                  Role note *
+                                </label>
+                                <span className="font-mono-tabular text-[10px] text-[var(--text-muted)]">
+                                  {(proofNotes[slot.id] ?? '').trim().length}/
+                                  {MAX_PITCH_LENGTH} · min {MIN_PITCH_LENGTH}
+                                </span>
+                              </div>
                               <input
                                 id={noteFieldId}
                                 name={`proofNote_${slot.id}`}
                                 type="text"
                                 maxLength={MAX_PITCH_LENGTH}
-                                placeholder="Role note (optional)"
+                                placeholder="Relevant build & availability..."
                                 value={proofNotes[slot.id] ?? ''}
-                                onChange={(e) =>
+                                onChange={(e) => {
+                                  const val = e.target.value;
                                   setProofNotes((prev) => ({
                                     ...prev,
-                                    [slot.id]: e.target.value,
-                                  }))
-                                }
-                                className="g-input px-2.5 py-1.5 text-xs"
+                                    [slot.id]: val,
+                                  }));
+                                  if (slotErrors[slot.id]) {
+                                    setSlotErrors((prev) => ({
+                                      ...prev,
+                                      [slot.id]: '',
+                                    }));
+                                  }
+                                }}
+                                className="g-input mt-1 px-2.5 py-1.5 text-xs"
                               />
                             </div>
 
@@ -831,6 +862,16 @@ export function PodDetailModal({ podId, onClose }: PodDetailModalProps) {
                                 {slotErrors[slot.id]}
                               </p>
                             ) : null}
+
+                            <button
+                              type="button"
+                              onClick={() => submitInlineProof(slot)}
+                              aria-label={`Submit proof — ${slot.roleTitle}`}
+                              className="g-btn-primary w-full py-1.5 text-xs"
+                            >
+                              <MaterialIcon name="send" size={14} />
+                              <span>Submit proof</span>
+                            </button>
                           </div>
                         )}
                       </li>
@@ -880,8 +921,8 @@ export function PodDetailModal({ podId, onClose }: PodDetailModalProps) {
                     rel="noopener noreferrer"
                     className="g-btn-ok px-4 py-1.5 text-xs"
                   >
-                    <MaterialIcon name="chat" size={15} />
-                    <span>WhatsApp / Channel</span>
+                    <MaterialIcon name="open_in_new" size={15} />
+                    <span>{channelLabelForUrl(pod.handoffLink)}</span>
                   </a>
                   <button
                     type="button"
